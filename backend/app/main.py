@@ -4,6 +4,7 @@ import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -274,6 +275,30 @@ def refazer_foto_ia(peca_id: int):
     return {"ok": True}
 
 
+class Giro(BaseModel):
+    qual: Literal["original", "ia"]
+    sentido: Literal["direita", "esquerda"]
+
+
+@app.post("/pecas/{peca_id}/girar", dependencies=auth)
+def girar(peca_id: int, giro: Giro):
+    """Gira 90° a foto principal original ou a foto IA (para fotos que ficaram deitadas)."""
+    with db.conectar() as c:
+        p = buscar_peca(c, peca_id)
+        if giro.qual == "original":
+            if not p["fotos"]:
+                raise HTTPException(409, "a peça não tem foto")
+            principal = p["fotos"][0]
+            novo = girar_foto(principal["arquivo_original"], giro.sentido)
+            c.execute("UPDATE fotos_peca SET arquivo_original=? WHERE id=?", (novo, principal["id"]))
+        else:
+            if p["foto_ia_status"] != "pronta" or not p["foto_ia"]:
+                raise HTTPException(409, "a foto IA ainda não está pronta")
+            novo = girar_foto(p["foto_ia"], giro.sentido)
+            c.execute("UPDATE fotos_ia SET arquivo=? WHERE peca_id=?", (novo, peca_id))
+        return buscar_peca(c, peca_id)
+
+
 @app.post("/pecas/{peca_id}/fotos", dependencies=auth, status_code=201)
 async def adicionar_foto(peca_id: int, foto: UploadFile = File(...), lado: str = Form("costas")):
     if lado not in ("frente", "costas", "detalhe"):
@@ -283,29 +308,6 @@ async def adicionar_foto(peca_id: int, foto: UploadFile = File(...), lado: str =
         buscar_peca(c, peca_id)
         rel = salvar_foto(conteudo, peca_id)
         c.execute("INSERT INTO fotos_peca (peca_id, lado, arquivo_original) VALUES (?,?,?)", (peca_id, lado, rel))
-        return buscar_peca(c, peca_id)
-
-
-@app.post("/pecas/{peca_id}/girar", dependencies=auth)
-def girar(peca_id: int, graus: int = 90, foto: str = "original"):
-    """Gira a foto da peça (90 = direita, 270 = esquerda, 180). foto: original ou ia. Não usa IA."""
-    if graus not in (90, 180, 270):
-        raise HTTPException(400, "graus deve ser 90, 180 ou 270")
-    if foto not in ("original", "ia"):
-        raise HTTPException(400, "foto deve ser original ou ia")
-    with db.conectar() as c:
-        buscar_peca(c, peca_id)
-        if foto == "ia":
-            f = c.execute("SELECT arquivo FROM fotos_ia WHERE peca_id=? AND status='pronta'", (peca_id,)).fetchone()
-            if f is None or not f[0]:
-                raise HTTPException(404, "a foto IA ainda não está pronta")
-            c.execute("UPDATE fotos_ia SET arquivo=? WHERE peca_id=?", (girar_foto(f[0], peca_id, graus), peca_id))
-        else:
-            f = c.execute("SELECT id, arquivo_original FROM fotos_peca WHERE peca_id=? ORDER BY principal DESC, id",
-                          (peca_id,)).fetchone()
-            if f is None:
-                raise HTTPException(404, "foto não encontrada")
-            c.execute("UPDATE fotos_peca SET arquivo_original=? WHERE id=?", (girar_foto(f[1], peca_id, graus), f[0]))
         return buscar_peca(c, peca_id)
 
 

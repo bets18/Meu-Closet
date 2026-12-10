@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao, Chip, Escolha, FotoPeca } from '@/components/ui';
 import { api, type Peca, type Vocabulario } from '@/lib/api';
@@ -9,6 +10,9 @@ import { cor } from '@/lib/tema';
 
 const EDITAVEIS = ['tipo', 'cor_principal', 'cores_secundarias', 'estampa', 'tecido', 'caimento', 'comprimento',
   'estilos', 'ocasioes', 'climas', 'descricao_livre', 'regras_visuais', 'formalidade'] as const;
+// campos que entram no pedido da foto IA
+const MUDAM_A_FOTO = ['tipo', 'cor_principal', 'cores_secundarias', 'estampa', 'tecido', 'caimento', 'comprimento',
+  'descricao_livre', 'regras_visuais'] as const;
 
 export default function DetalhePeca() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,13 +21,16 @@ export default function DetalhePeca() {
   const [vocab, setVocab] = useState<Vocabulario | null>(null);
   const [modoIA, setModoIA] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  // No iOS o cabeçalho é translúcido e fica por cima do conteúdo: empurra a tela para baixo dele.
+  const alturaCabecalho = useHeaderHeight();
+  const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
 
   useEffect(() => {
     api.peca(Number(id)).then(setPeca);
     api.vocabulario().then(setVocab);
   }, [id]);
 
-  if (!peca || !vocab) return <Text style={{ padding: 24, color: cor.textoSuave }}>Carregando…</Text>;
+  if (!peca || !vocab) return <Text style={{ padding: 24, paddingTop: 24 + topo, color: cor.textoSuave }}>Carregando…</Text>;
 
   const v = { ...peca, ...rascunho };
   const mudou = Object.keys(rascunho).length > 0;
@@ -36,6 +43,9 @@ export default function DetalhePeca() {
         const mudancas = Object.fromEntries(Object.entries(rascunho).filter(([k]) => (EDITAVEIS as readonly string[]).includes(k)));
         setPeca(await api.editar(peca!.id, mudancas));
         setRascunho({});
+        // mudou algo que aparece na imagem: oferece refazer a foto IA (custa, então pergunta antes)
+        const mudouAparencia = Object.keys(mudancas).some((k) => (MUDAM_A_FOTO as readonly string[]).includes(k));
+        if (mudouAparencia && peca!.foto_ia_status !== 'pendente') perguntarRefazer(true);
       }
       const r = await acao();
       if (r && typeof r === 'object' && 'id' in r) setPeca(r as Peca);
@@ -47,27 +57,47 @@ export default function DetalhePeca() {
     }
   }
 
+  function perguntarRefazer(depoisDeSalvar: boolean) {
+    Alert.alert(
+      'Refazer a foto IA?',
+      `${depoisDeSalvar ? 'Você mudou coisas que aparecem na imagem. ' : ''}A IA faz uma foto nova usando a ficha e suas observações. Isso gasta um pouco dos seus créditos do Gemini.`,
+      [
+        { text: 'Agora não', style: 'cancel' },
+        {
+          text: 'Refazer',
+          onPress: () =>
+            api.refazerFotoIA(peca!.id)
+              .then(() => api.peca(peca!.id))
+              .then(setPeca)
+              .catch((e) => Alert.alert('Ops', e.message)),
+        },
+      ],
+    );
+  }
+
   const tipos = Object.keys(vocab.tipo);
-  // os botões de girar viram a foto que está na tela
-  const mostraIA = modoIA && peca.foto_ia_status === 'pronta';
+  // mesma regra do FotoPeca: mostra a foto IA quando ela está pronta
+  const fotoNaTela: 'ia' | 'original' = modoIA && peca.foto_ia_status === 'pronta' && peca.foto_ia ? 'ia' : 'original';
 
   return (
     <>
       <Stack.Screen options={{ title: rotulo(v.tipo) }} />
       <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 60 }}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets // a caixa de texto sobe junto com o teclado
-        keyboardDismissMode="interactive">
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets // o campo em que você digita sobe acima do teclado
+        contentContainerStyle={{ padding: 16, paddingTop: 16 + topo, gap: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <FotoPeca peca={peca} modoIA={modoIA} estilo={{ width: '70%', alignSelf: 'center' }} />
         <View style={st.linha}>
           <Chip texto="Foto IA" ativo={modoIA} onPress={() => setModoIA(true)} />
           <Chip texto="Original" ativo={!modoIA} onPress={() => setModoIA(false)} />
-          <Chip texto="↺" onPress={() => executar(() => api.girar(peca.id, 270, mostraIA ? 'ia' : 'original'))} />
-          <Chip texto="↻" onPress={() => executar(() => api.girar(peca.id, 90, mostraIA ? 'ia' : 'original'))} />
-          {peca.foto_ia_status !== 'pendente' && (
-            <Chip texto="Refazer foto IA" onPress={() => executar(() => api.refazerFotoIA(peca.id))} />
+          {(peca.foto_ia_status === 'erro' || peca.foto_ia_status === 'pronta') && (
+            <Chip texto="Refazer foto IA" onPress={() => perguntarRefazer(false)} />
           )}
+        </View>
+        {/* gira a foto que está na tela (IA ou original) — de graça, sem usar a IA */}
+        <View style={st.linha}>
+          <Chip texto="↺ Girar" onPress={() => !ocupado && executar(() => api.girar(peca.id, fotoNaTela, 'esquerda'))} />
+          <Chip texto="Girar ↻" onPress={() => !ocupado && executar(() => api.girar(peca.id, fotoNaTela, 'direita'))} />
         </View>
 
         <Text style={st.status}>

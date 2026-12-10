@@ -3,7 +3,7 @@ import io
 import uuid
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 from pillow_heif import register_heif_opener
 
 from . import config
@@ -26,57 +26,64 @@ def salvar_foto(conteudo: bytes, peca_id: int, prefixo: str = "orig") -> str:
     return f"pecas/{peca_id}/{nome}"
 
 
-def caminho_absoluto(relativo: str) -> Path:
-    return config.PASTA_FOTOS / relativo
-
-
-def girar_foto(relativo: str, peca_id: int, graus: int) -> str:
-    """Gira a foto (sentido horário) e salva com nome novo, para o celular não mostrar a antiga do cache."""
-    img = Image.open(caminho_absoluto(relativo))
-    img = img.rotate(-graus, expand=True)  # PIL gira no sentido anti-horário
-    pasta = config.PASTA_FOTOS / "pecas" / str(peca_id)
-    prefixo = relativo.rsplit("/", 1)[-1].split("_")[0].split(".")[0]  # orig ou ia
-    nome = f"{prefixo}_{uuid.uuid4().hex[:8]}.jpg"
-    img.convert("RGB").save(pasta / nome, "JPEG", quality=88)
-    caminho_absoluto(relativo).unlink(missing_ok=True)
-    return f"pecas/{peca_id}/{nome}"
-
-
-FUNDO = (242, 242, 242)  # #F2F2F2, o mesmo fundo para todas as peças
+COR_FUNDO = (242, 242, 242)  # #F2F2F2: o mesmo fundo em todas as fotos IA
 
 
 def padronizar_fundo(img: Image.Image) -> Image.Image:
-    """Deixa o fundo exatamente #F2F2F2, seja qual for o tom que a IA usou.
+    """Deixa o fundo da foto IA exatamente #F2F2F2.
 
-    1. Mede a cor do fundo nas bordas e corrige o tom da foto inteira (balanço de branco),
-       então a sombra e a peça continuam naturais.
-    2. Pinta de #F2F2F2 liso o fundo que encosta na borda, com transição suave.
+    A IA entrega fundos levemente diferentes (mais bege, mais branco). Aqui:
+    1. mede a cor da borda (que é fundo) e corrige o tom da foto inteira para ela virar #F2F2F2;
+    2. pinta exatamente de #F2F2F2 o que ficou quase igual ao fundo (a sombra, mais escura, fica).
     """
-    from PIL import ImageChops, ImageDraw, ImageFilter, ImageStat
-
     img = img.convert("RGB")
     w, h = img.size
-    m = max(4, min(w, h) // 50)
-    faixas = [img.crop((0, 0, w, m)), img.crop((0, h - m, w, h)),
-              img.crop((0, 0, m, h)), img.crop((w - m, 0, w, h))]
-    medias = [ImageStat.Stat(f).median for f in faixas]
-    fundo = [sorted(c[i] for c in medias)[2] for i in range(3)]  # mediana das 4 bordas
-    if min(fundo) < 150:  # borda escura: não parece fundo de catálogo, não mexe
-        return img
-    luts = []
-    for canal, alvo in zip(fundo, FUNDO):
-        g = min(1.2, max(0.9, alvo / max(canal, 1)))  # limite: não muda muito a cor da peça
-        luts += [min(255, round(v * g)) for v in range(256)]
-    img = img.point(luts)
+    m = max(4, int(min(w, h) * 0.03))
+    faixas = [img.crop((0, 0, w, m)), img.crop((0, h - m, w, h)), img.crop((0, 0, m, h)), img.crop((w - m, 0, w, h))]
+    borda = Image.new("RGB", (w * 2 + h * 2, m))
+    x = 0
+    for f in faixas:
+        f = f if f.width >= f.height else f.rotate(90, expand=True)
+        borda.paste(f, (x, 0))
+        x += f.width
+    medianas = ImageStat.Stat(borda).median
+    ganhos = [min(1.15, max(0.85, alvo / max(1, med))) for alvo, med in zip(COR_FUNDO, medianas)]
+    canais = [c.point(lambda v, g=g: min(255, round(v * g))) for c, g in zip(img.split(), ganhos)]
+    img = Image.merge("RGB", canais)
 
-    marca = img.copy()
-    for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
-                 (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)):
-        if max(abs(a - b) for a, b in zip(marca.getpixel((x, y)), FUNDO)) <= 4:
-            ImageDraw.floodfill(marca, (x, y), (255, 0, 255), thresh=4)
-    r, g, b = marca.split()
-    mascara = ImageChops.multiply(ImageChops.multiply(r.point(lambda v: 255 if v == 255 else 0),
-                                                      g.point(lambda v: 255 if v == 0 else 0)),
-                                  b.point(lambda v: 255 if v == 255 else 0))
-    mascara = mascara.filter(ImageFilter.GaussianBlur(2))
-    return Image.composite(Image.new("RGB", img.size, FUNDO), img, mascara)
+    fundo = Image.new("RGB", img.size, COR_FUNDO)
+    dif = ImageChops.difference(img, fundo).split()
+    maior = ImageChops.lighter(ImageChops.lighter(dif[0], dif[1]), dif[2])
+    perto = maior.point(lambda v: 255 if v <= 8 else 0)
+    # só conta como fundo o que encosta na borda: as partes claras DENTRO da peça (ex.: tênis branco) ficam intactas
+    marcado = perto.copy()
+    for x in range(0, w, 8):
+        for y in (0, h - 1):
+            if marcado.getpixel((x, y)) == 255:
+                ImageDraw.floodfill(marcado, (x, y), 128)
+    for y in range(0, h, 8):
+        for x in (0, w - 1):
+            if marcado.getpixel((x, y)) == 255:
+                ImageDraw.floodfill(marcado, (x, y), 128)
+    mascara = marcado.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.GaussianBlur(1.5))
+    return Image.composite(fundo, img, mascara)
+
+
+def girar_foto(relativo: str, sentido: str) -> str:
+    """Gira a foto 90° ('direita' = sentido horário) e devolve o caminho novo.
+
+    Salva com nome novo (o celular guarda a foto antiga em cache pelo nome) e apaga a antiga.
+    """
+    antigo = caminho_absoluto(relativo)
+    with Image.open(antigo) as img:
+        girada = img.rotate(-90 if sentido == "direita" else 90, expand=True)
+    pasta, nome = relativo.rsplit("/", 1)
+    prefixo = nome.split("_", 1)[0]
+    novo = f"{pasta}/{prefixo}_{uuid.uuid4().hex[:8]}.jpg"
+    girada.convert("RGB").save(caminho_absoluto(novo), "JPEG", quality=92)
+    antigo.unlink(missing_ok=True)
+    return novo
+
+
+def caminho_absoluto(relativo: str) -> Path:
+    return config.PASTA_FOTOS / relativo

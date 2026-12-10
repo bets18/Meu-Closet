@@ -1,0 +1,29 @@
+from PIL import Image, ImageDraw
+
+from app.fotos import COR_FUNDO, padronizar_fundo
+
+
+def _foto_ia(fundo, peca=(40, 40, 120)):
+    img = Image.new("RGB", (300, 400), fundo)
+    ImageDraw.Draw(img).rectangle((100, 120, 200, 300), fill=peca)
+    return img
+
+
+def test_fundo_bege_e_fundo_branco_viram_o_mesmo_cinza_claro():
+    for fundo in [(245, 238, 225), (252, 252, 250), (236, 236, 236)]:
+        out = padronizar_fundo(_foto_ia(fundo))
+        assert out.getpixel((5, 5)) == COR_FUNDO
+        assert out.getpixel((150, 380)) == COR_FUNDO
+
+
+def test_parte_clara_dentro_da_peca_nao_vira_fundo():
+    img = _foto_ia((245, 238, 225), peca=(60, 60, 60))
+    ImageDraw.Draw(img).rectangle((130, 180, 170, 240), fill=(244, 237, 224))  # "branco" dentro da peça, cercado
+    out = padronizar_fundo(img)
+    assert out.getpixel((150, 210)) != COR_FUNDO
+
+
+def test_a_peca_nao_some():
+    out = padronizar_fundo(_foto_ia((245, 238, 225)))
+    r, g, b = out.getpixel((150, 200))
+    assert max(r, g, b) < 160  # continua escura, não virou fundo

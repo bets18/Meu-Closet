@@ -58,20 +58,20 @@ export default function Armario() {
         </Pressable>
       )}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={st.filtros}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={st.filtros}>
         <Chip texto="Todas" ativo={!papel} onPress={() => setPapel(undefined)} />
         {papeis.map(([id, nome]) => (
           <Chip key={id} texto={nome} ativo={papel === id} onPress={() => setPapel(papel === id ? undefined : id)} />
         ))}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={st.filtros}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={st.filtros}>
         <Chip texto={corFiltro ? `Cor: ${rotulo(corFiltro)}` : 'Cor'} ativo={!!corFiltro || mostrarCores}
           onPress={() => (corFiltro ? setCorFiltro(undefined) : setMostrarCores(!mostrarCores))} />
         {ORDENS.map((o) => <Chip key={o.id} texto={o.nome} ativo={ordem === o.id} onPress={() => setOrdem(o.id)} />)}
         <Chip texto={modoIA ? 'Foto IA' : 'Original'} onPress={() => setModoIA(!modoIA)} />
       </ScrollView>
       {mostrarCores && !corFiltro && vocab && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={st.filtros}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={st.filtros}>
           {vocab.cor.map((c) => (
             <Chip key={c} texto={rotulo(c)} onPress={() => { setCorFiltro(c); setMostrarCores(false); }} />
           ))}
@@ -107,7 +107,7 @@ export default function Armario() {
 const st = StyleSheet.create({
   faixa: { backgroundColor: cor.destaque, padding: 12 },
   faixaTexto: { color: '#fff', fontWeight: '600', textAlign: 'center' },
-  filtros: { gap: 6, paddingHorizontal: 12, paddingTop: 8 },
+  filtros: { gap: 6, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2, alignItems: 'center' },
   vazio: { color: cor.textoSuave, textAlign: 'center', padding: 32 },
   celula: { flex: 1 / 3, padding: 4 },
   usos: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.9)', fontSize: 11,

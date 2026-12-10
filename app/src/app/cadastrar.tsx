@@ -23,6 +23,9 @@ function paraFoto(a: ImagePicker.ImagePickerAsset, i: number): Foto {
 export default function Cadastrar() {
   const [grupos, setGrupos] = useState<Grupo[]>([]);
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  // No iOS o cabeçalho é translúcido e fica por cima do conteúdo: empurra a tela para baixo dele.
+  const alturaCabecalho = useHeaderHeight();
+  const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
   const [enviando, setEnviando] = useState<string | null>(null);
 
   const totalFotos = grupos.reduce((n, g) => n + g.fotos.length, 0);
@@ -107,14 +110,10 @@ export default function Cadastrar() {
     }
   }
 
-  const alturaCabecalho = useHeaderHeight();
   const umSelecionado = selecionados.length === 1 ? grupos.find((g) => g.id === selecionados[0]) : undefined;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: cor.fundo }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={alturaCabecalho}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: cor.fundo, paddingTop: topo }}>
       <View style={st.topo}>
         <Botao titulo="Escolher fotos" onPress={escolherDaGaleria} estilo={{ flex: 1 }} />
         <Botao titulo="Tirar foto" tipo="contorno" onPress={tirarFoto} estilo={{ flex: 1 }} />
