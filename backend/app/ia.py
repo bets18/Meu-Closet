@@ -145,17 +145,27 @@ def gerar_ficha(fotos: list[Path], observacao: str | None) -> dict:
         raise ErroIA(f"resposta sem JSON válido: {e}") from e
 
 
+def _enquadramento(ficha: dict) -> str:
+    if ficha.get("papel") == "calcado":
+        return ("Foto de produto de loja online: o PAR inteiro, os dois pés juntos. Um pé de perfil "
+                "(lado de fora) e o outro logo atrás, virado em três quartos, mostrando a frente e o "
+                "solado de leve. Câmera um pouco acima, os dois inteiros no quadro, com sombra suave no chão.")
+    return "Estilo manequim invisível (ghost mannequin), peça de frente, inteira no quadro."
+
+
 def prompt_foto_ia(ficha: dict) -> str:
     regras = [f"Mesma cor ({ficha.get('cor_principal')}), mesma estampa e mesmos detalhes da foto."]
     regras += ficha.get("regras_visuais") or []
     if ficha.get("comprimento") and ficha["comprimento"] != "nao_se_aplica":
         regras.append(f"Comprimento: {ficha['comprimento'].replace('_', ' ')}.")
+    if ficha.get("descricao_livre"):
+        regras.append(f"A dona da peça avisou (vale mais que a foto): {ficha['descricao_livre']}")
     numeradas = "\n".join(f"{i}. {r}" for i, r in enumerate(regras, 1))
     return f"""Gere uma imagem: foto de catálogo da peça da foto anexada ({ficha.get('descricao_curta')}).
 
 REGRAS FIXAS (não quebre nenhuma):
 {numeradas}
-{len(regras)+1}. Estilo manequim invisível (ghost mannequin), peça de frente, inteira no quadro.
+{len(regras)+1}. {_enquadramento(ficha)}
 {len(regras)+2}. Fundo liso cinza muito claro #F2F2F2, luz suave de estúdio, formato 3:4.
 {len(regras)+3}. Nada de pessoa, cabide, etiqueta ou texto."""
 

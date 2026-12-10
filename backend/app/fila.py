@@ -102,7 +102,9 @@ class Fila:
             c.execute(
                 f"UPDATE pecas SET {', '.join(k + '=?' for k in colunas)}, status='em_revisao', erro=NULL "
                 "WHERE id=? AND status='processando'", (*valores, peca_id))
-            c.execute("INSERT OR IGNORE INTO fotos_ia (peca_id) VALUES (?)", (peca_id,))
+            # ficha nova = foto IA nova (a ficha e a observação dela entram no pedido da imagem)
+            c.execute("INSERT INTO fotos_ia (peca_id) VALUES (?) ON CONFLICT(peca_id) DO UPDATE "
+                      "SET status='pendente', erro=NULL", (peca_id,))
         log.info("ficha pronta: peça %s", peca_id)
 
     def _falhou(self, peca_id: int, tentativas: int, msg: str):

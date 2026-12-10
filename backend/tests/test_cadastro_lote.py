@@ -146,3 +146,25 @@ def test_girar_foto(cliente):
     assert r.json()["foto_ia"] != ia_antes
     assert Image.open(io.BytesIO(cliente.get(f"/fotos/{r.json()['foto_ia']}").content)).size == (1200, 900)
     assert cliente.post(f"/pecas/{pid}/girar", params={"graus": 45}).status_code == 400
+
+
+def test_ler_de_novo_refaz_a_foto_ia_com_a_observacao(cliente, monkeypatch):
+    prompts = []
+    foto_original = ia.gerar_foto_ia
+    monkeypatch.setattr(ia, "gerar_foto_ia", lambda f, ficha, d: (prompts.append(ia.prompt_foto_ia(ficha)), foto_original(f, ficha, d))[1])
+    pid = cliente.post("/pecas/lote", files=[("fotos", ("a.jpg", foto(), "image/jpeg"))]).json()["pecas"][0]
+    esperar(lambda: cliente.get(f"/pecas/{pid}").json()["foto_ia_status"] == "pronta")
+    primeira = cliente.get(f"/pecas/{pid}").json()["foto_ia"]
+    cliente.patch(f"/pecas/{pid}", json={"descricao_livre": "tem alças finas"})
+    cliente.post(f"/pecas/{pid}/tentar-de-novo")
+    esperar(lambda: cliente.get(f"/pecas/{pid}").json()["foto_ia"] not in (None, primeira)
+            and cliente.get(f"/pecas/{pid}").json()["foto_ia_status"] == "pronta")
+    assert "tem alças finas" in prompts[-1]
+
+
+def test_prompt_foto_ia_de_calcado_mostra_o_par():
+    from app import ia
+    tenis = ia.prompt_foto_ia({"papel": "calcado", "cor_principal": "branco", "descricao_curta": "tênis"})
+    assert "PAR" in tenis and "ghost mannequin" not in tenis
+    blusa = ia.prompt_foto_ia({"papel": "parte_de_cima", "cor_principal": "preto", "descricao_curta": "blusa"})
+    assert "ghost mannequin" in blusa

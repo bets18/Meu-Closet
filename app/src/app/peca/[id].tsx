@@ -65,7 +65,7 @@ export default function DetalhePeca() {
           <Chip texto="Original" ativo={!modoIA} onPress={() => setModoIA(false)} />
           <Chip texto="↺" onPress={() => executar(() => api.girar(peca.id, 270, mostraIA ? 'ia' : 'original'))} />
           <Chip texto="↻" onPress={() => executar(() => api.girar(peca.id, 90, mostraIA ? 'ia' : 'original'))} />
-          {peca.foto_ia_status === 'erro' && (
+          {peca.foto_ia_status !== 'pendente' && (
             <Chip texto="Refazer foto IA" onPress={() => executar(() => api.refazerFotoIA(peca.id))} />
           )}
         </View>
