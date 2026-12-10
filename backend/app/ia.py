@@ -12,7 +12,7 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
-from . import config
+from . import config, fotos
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -192,6 +192,7 @@ def gerar_foto_ia(foto: Path, ficha: dict, destino: Path) -> str:
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
-            Image.open(io.BytesIO(base64.b64decode(dados["data"]))).convert("RGB").save(destino, "JPEG", quality=88)
+            img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
+            fotos.padronizar_fundo(img).save(destino, "JPEG", quality=88)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")

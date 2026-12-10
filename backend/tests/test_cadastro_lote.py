@@ -176,3 +176,14 @@ def test_prompt_foto_ia_de_peca_clara_pede_sombra_sem_mudar_o_fundo():
     assert "sombra suave" in branca and "#F2F2F2" in branca
     preta = ia.prompt_foto_ia({"papel": "parte_de_cima", "cor_principal": "preto", "descricao_curta": "blusa"})
     assert "sombra suave" not in preta
+
+
+def test_padronizar_fundo_deixa_qualquer_tom_em_f2f2f2():
+    from PIL import Image, ImageDraw
+    from app.fotos import padronizar_fundo
+    for tom in [(236, 226, 205), (250, 250, 250), (228, 228, 228)]:
+        img = Image.new("RGB", (300, 400), tom)
+        ImageDraw.Draw(img).rectangle((100, 100, 200, 300), fill=(20, 20, 20))
+        out = padronizar_fundo(img)
+        assert out.getpixel((3, 3)) == (242, 242, 242)
+        assert out.getpixel((150, 200))[0] < 40  # a peça não vira fundo
