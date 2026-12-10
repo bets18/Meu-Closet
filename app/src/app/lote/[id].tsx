@@ -102,7 +102,7 @@ function Linha({ peca, aoMudar }: { peca: Peca; aoMudar: () => void }) {
     <Pressable
       onPress={() => peca.status !== 'processando' && router.push(`/peca/${peca.id}`)}
       style={({ pressed }) => [st.linha, pressed && { opacity: 0.7 }]}>
-      <FotoPeca peca={peca} modoIA={false} estilo={{ width: 64 }} />
+      <FotoPeca peca={peca} modoIA semAviso estilo={{ width: 64 }} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[st.status, { color: cores[peca.status] ?? cor.textoSuave }]}>{STATUS_TEXTO[peca.status]}</Text>
         {peca.tipo ? (

@@ -57,7 +57,7 @@ export function Escolha({ opcoes, valor, onChange, multiplo }: {
 }
 
 /** Foto da peça: a foto IA quando existe e `modoIA` está ligado; senão a original. */
-export function FotoPeca({ peca, modoIA, estilo }: { peca: Peca; modoIA: boolean; estilo?: any }) {
+export function FotoPeca({ peca, modoIA, estilo, semAviso }: { peca: Peca; modoIA: boolean; estilo?: any; semAviso?: boolean }) {
   const usarIA = modoIA && peca.foto_ia_status === 'pronta' && peca.foto_ia;
   return (
     <View style={[s.foto, estilo]}>
@@ -67,7 +67,7 @@ export function FotoPeca({ peca, modoIA, estilo }: { peca: Peca; modoIA: boolean
         contentFit={usarIA ? 'cover' : 'cover'}
         transition={150}
       />
-      {modoIA && !usarIA && peca.status !== 'processando' && (
+      {modoIA && !usarIA && !semAviso && peca.status !== 'processando' && (
         <Text style={s.semIA}>{peca.foto_ia_status === 'erro' ? 'foto IA deu erro' : 'foto IA sendo feita'}</Text>
       )}
     </View>
