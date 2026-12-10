@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { fonteFoto, type Peca } from '@/lib/api';
@@ -37,9 +38,11 @@ export function Escolha({ opcoes, valor, onChange, multiplo }: {
   opcoes: string[]; valor: string | string[] | null; onChange: (v: any) => void; multiplo?: boolean;
 }) {
   const sel = Array.isArray(valor) ? valor : valor ? [valor] : [];
+  // as já escolhidas vêm primeiro (ordem fixa ao abrir, para os chips não pularem enquanto você toca)
+  const [ordem] = useState(() => [...opcoes.filter((o) => sel.includes(o)), ...opcoes.filter((o) => !sel.includes(o))]);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-      {opcoes.map((o) => (
+      {ordem.map((o) => (
         <Chip
           key={o}
           texto={rotulo(o)}
