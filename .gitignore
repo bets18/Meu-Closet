@@ -1,0 +1,11 @@
+# segredos e dados pessoais nunca vão para o Git
+.env
+backend/dados/
+backend/.venv/
+__pycache__/
+.pytest_cache/
+app/node_modules/
+app/.expo/
+app/dist/
+app/ios/
+app/android/

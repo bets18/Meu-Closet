@@ -1,0 +1,38 @@
+import { Stack, router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { credenciais } from '@/lib/api';
+import { cor } from '@/lib/tema';
+
+export default function Raiz() {
+  const [pronto, setPronto] = useState(false);
+
+  useEffect(() => {
+    credenciais().then(({ url, senha }) => {
+      setPronto(true);
+      if (!url || !senha) router.replace('/entrar');
+    });
+  }, []);
+
+  if (!pronto) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={cor.destaque} />
+      </View>
+    );
+  }
+  return (
+    <>
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ headerTintColor: cor.destaque, headerBackTitle: 'Voltar' }}>
+        <Stack.Screen name="(abas)" options={{ headerShown: false }} />
+        <Stack.Screen name="entrar" options={{ title: 'Entrar', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen name="cadastrar" options={{ title: 'Cadastrar peças' }} />
+        <Stack.Screen name="lote/[id]" options={{ title: 'Conferir peças' }} />
+        <Stack.Screen name="peca/[id]" options={{ title: 'Peça' }} />
+      </Stack>
+    </>
+  );
+}

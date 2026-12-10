@@ -1,0 +1,162 @@
+// Conversa com o backend (FastAPI). O endereço e a senha ficam guardados no iPhone (SecureStore).
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+
+// No iPhone usa o cofre do sistema; no navegador (só para testes) usa o localStorage.
+const guardar = {
+  ler: (k: string) => (Platform.OS === 'web' ? Promise.resolve(localStorage.getItem(k)) : SecureStore.getItemAsync(k)),
+  gravar: (k: string, v: string) =>
+    Platform.OS === 'web' ? Promise.resolve(localStorage.setItem(k, v)) : SecureStore.setItemAsync(k, v),
+  apagar: (k: string) =>
+    Platform.OS === 'web' ? Promise.resolve(localStorage.removeItem(k)) : SecureStore.deleteItemAsync(k),
+};
+
+export type Status = 'salvando' | 'processando' | 'em_revisao' | 'ativa' | 'arquivada' | 'erro';
+
+export type Peca = {
+  id: number;
+  status: Status;
+  lote: string | null;
+  papel: string | null;
+  tipo: string | null;
+  descricao_curta: string | null;
+  descricao_livre: string | null;
+  cor_principal: string | null;
+  cores_secundarias: string[];
+  estampa: string | null;
+  tecido: string | null;
+  caimento: string | null;
+  comprimento: string | null;
+  regras_visuais: string[];
+  sensacao_termica: string | null;
+  climas: string[];
+  pode_na_chuva: boolean | null;
+  formalidade: number | null;
+  estilos: string[];
+  ocasioes: string[];
+  detalhes: string[];
+  confianca: string | null;
+  duvidas: string[];
+  erro: string | null;
+  foto_original: string | null;
+  foto_ia: string | null;
+  foto_ia_status: 'pendente' | 'pronta' | 'erro' | null;
+  usos: number;
+  ultimo_uso: string | null;
+  fotos?: { id: number; lado: string; arquivo_original: string; principal: number }[];
+};
+
+export type Lote = {
+  lote: string;
+  total: number;
+  fichas_prontas: number;
+  fotos_ia_prontas: number;
+  por_status: Partial<Record<Status, number>>;
+  pecas: Peca[];
+};
+
+export type Vocabulario = {
+  papel: Record<string, string>;
+  tipo: Record<string, string>;
+  cor: string[];
+  estampa: string[];
+  tecido: string[];
+  sensacao_termica: string[];
+  caimento: string[];
+  comprimento: string[];
+  estilos: string[];
+  ocasioes: string[];
+  climas: string[];
+};
+
+const CHAVE_URL = 'api_url';
+const CHAVE_SENHA = 'api_senha';
+let cache: { url: string; senha: string } | null = null;
+
+export async function credenciais() {
+  if (cache) return cache;
+  const url = (await guardar.ler(CHAVE_URL)) ?? process.env.EXPO_PUBLIC_API_URL ?? '';
+  const senha = (await guardar.ler(CHAVE_SENHA)) ?? '';
+  if (url && senha) cache = { url, senha };
+  return { url, senha };
+}
+
+export async function salvarCredenciais(url: string, senha: string) {
+  const limpa = url.trim().replace(/\/+$/, '');
+  const r = await fetch(`${limpa}/vocabulario`, { headers: { 'X-Senha': senha } });
+  if (r.status === 401) throw new Error('Senha errada');
+  if (!r.ok) throw new Error(`O servidor respondeu ${r.status}`);
+  await guardar.gravar(CHAVE_URL, limpa);
+  await guardar.gravar(CHAVE_SENHA, senha);
+  cache = { url: limpa, senha };
+}
+
+export async function sair() {
+  await guardar.apagar(CHAVE_SENHA);
+  cache = null;
+}
+
+async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
+  const { url, senha } = await credenciais();
+  const headers: Record<string, string> = { 'X-Senha': senha, ...(init.headers as Record<string, string>) };
+  if (init.body && !(init.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  const r = await fetch(`${url}${caminho}`, { ...init, headers });
+  if (!r.ok) {
+    let msg = `Erro ${r.status}`;
+    try {
+      msg = (await r.json()).detail ?? msg;
+    } catch {}
+    throw new Error(msg);
+  }
+  return r.json() as Promise<T>;
+}
+
+/** Fonte de imagem do backend (precisa mandar a senha no cabeçalho). */
+export function fonteFoto(caminho: string | null | undefined) {
+  if (!caminho || !cache) return undefined;
+  return { uri: `${cache.url}/fotos/${caminho}`, headers: { 'X-Senha': cache.senha } };
+}
+
+export const api = {
+  vocabulario: () => chamar<Vocabulario>('/vocabulario'),
+  listar: (filtros: Record<string, string | undefined> = {}) => {
+    const q = Object.entries(filtros)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
+      .join('&');
+    return chamar<Peca[]>(`/pecas${q ? `?${q}` : ''}`);
+  },
+  peca: (id: number) => chamar<Peca>(`/pecas/${id}`),
+  editar: (id: number, mudancas: Partial<Peca>) =>
+    chamar<Peca>(`/pecas/${id}`, { method: 'PATCH', body: JSON.stringify(mudancas) }),
+  confirmar: (id: number) => chamar<Peca>(`/pecas/${id}/confirmar`, { method: 'POST' }),
+  confirmarTodas: (lote?: string) =>
+    chamar<{ confirmadas: number }>(`/pecas/confirmar-todas${lote ? `?lote=${lote}` : ''}`, { method: 'POST' }),
+  tentarDeNovo: (id: number) => chamar<Peca>(`/pecas/${id}/tentar-de-novo`, { method: 'POST' }),
+  refazerFotoIA: (id: number) => chamar(`/pecas/${id}/foto-ia/gerar-de-novo`, { method: 'POST' }),
+  arquivar: (id: number) => chamar<Peca>(`/pecas/${id}`, { method: 'DELETE' }),
+  usei: (id: number) => chamar<Peca>(`/pecas/${id}/usos`, { method: 'POST' }),
+  lote: (id: string) => chamar<Lote>(`/lotes/${id}`),
+
+  /** Manda um pedaço do lote. Cada grupo é uma peça (1ª foto = frente, as outras = costas/detalhe). */
+  enviarParte: async (grupos: { fotos: { uri: string; nome: string; tipo: string }[]; obs: string }[], lote?: string) => {
+    const form = new FormData();
+    const indices: number[][] = [];
+    let i = 0;
+    for (const g of grupos) {
+      indices.push(g.fotos.map(() => i++));
+      for (const f of g.fotos) {
+        if (Platform.OS === 'web') {
+          form.append('fotos', await (await fetch(f.uri)).blob(), f.nome); // navegador: precisa de Blob
+        } else {
+          // formato de arquivo do React Native: { uri, name, type }
+          form.append('fotos', { uri: f.uri, name: f.nome, type: f.tipo } as unknown as Blob);
+        }
+      }
+    }
+    form.append('grupos', JSON.stringify(indices));
+    form.append('observacoes', JSON.stringify(grupos.map((g) => g.obs.trim() || null)));
+    if (lote) form.append('lote', lote);
+    return chamar<{ lote: string; pecas: number[] }>('/pecas/lote', { method: 'POST', body: form });
+  },
+};
