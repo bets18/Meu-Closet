@@ -13,6 +13,7 @@ import httpx
 from PIL import Image
 
 from . import config
+from .fotos import padronizar_fundo
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -145,18 +146,46 @@ def gerar_ficha(fotos: list[Path], observacao: str | None) -> dict:
         raise ErroIA(f"resposta sem JSON válido: {e}") from e
 
 
+# Como cada tipo de peça aparece em loja online. Roupa usa manequim invisível; o resto, foto de produto.
+ENQUADRAMENTO = {
+    "calcado": "Foto de produto de loja online: o PAR completo (os dois pés), mesmo que a foto mostre só um. "
+               "Um pé de perfil, mostrando a lateral de fora, e o outro logo atrás, um pouco deslocado e virado em 3/4, "
+               "mostrando a frente. Apoiados sobre o próprio fundo liso, sem linha de chão ou parede, só uma sombra suave embaixo. "
+               "Sem pés, pernas ou manequim.",
+    "bolsa": "Foto de produto de loja online: bolsa em pé, de frente com leve ângulo 3/4, alça arrumada de forma "
+             "natural, mostrando o formato e o volume. Sem pessoa ou manequim.",
+    "acessorio": "Foto de produto de loja online: peça centralizada, no ângulo que melhor mostra o formato "
+                 "(em pé ou flat lay). Sem pessoa ou manequim.",
+}
+CORES_CLARAS = {"branco", "off_white", "bege", "rosa_claro", "azul_claro", "prateado"}
+ENQUADRAMENTO_ROUPA ="Estilo manequim invisível (ghost mannequin), peça de frente, inteira no quadro."
+
+
 def prompt_foto_ia(ficha: dict) -> str:
     regras = [f"Mesma cor ({ficha.get('cor_principal')}), mesma estampa e mesmos detalhes da foto."]
+    obs = (ficha.get("descricao_livre") or "").strip()
+    if obs:
+        # a dona conhece a peça: o que ela escreve vale mais que a foto e que a ficha
+        regras.append(f"Observação da dona da peça (prioridade máxima, corrige a foto se preciso): {obs}")
     regras += ficha.get("regras_visuais") or []
     if ficha.get("comprimento") and ficha["comprimento"] != "nao_se_aplica":
         regras.append(f"Comprimento: {ficha['comprimento'].replace('_', ' ')}.")
+    if ficha.get("cor_principal") in CORES_CLARAS:
+        # peça clara some no fundo claro: reforça borda e sombra (o fundo continua o mesmo para todas)
+        regras.append("A peça é clara: destaque-a do fundo só com contorno nítido e uma sombra projetada um pouco "
+                      "mais marcada atrás dela. Não acrescente dobras, drapeados ou volume por causa disso. "
+                      "Não mude a cor da peça nem a do fundo.")
+    # sem isso a IA "embeleza" a peça (mais volume, mais drapeado, barra dramática)
+    regras.append("Fidelidade acima de tudo: mesmo formato, proporções, comprimento e volume da peça real da foto, "
+                  "tecido assentado de forma natural. Não invente drapeados, babados, movimento ou detalhes que não "
+                  "existem; é foto de catálogo realista, não ilustração de moda.")
     numeradas = "\n".join(f"{i}. {r}" for i, r in enumerate(regras, 1))
     return f"""Gere uma imagem: foto de catálogo da peça da foto anexada ({ficha.get('descricao_curta')}).
 
 REGRAS FIXAS (não quebre nenhuma):
 {numeradas}
-{len(regras)+1}. Estilo manequim invisível (ghost mannequin), peça de frente, inteira no quadro.
-{len(regras)+2}. Fundo liso cinza muito claro #F2F2F2, luz suave de estúdio, formato 3:4.
+{len(regras)+1}. {ENQUADRAMENTO.get(ficha.get("papel"), ENQUADRAMENTO_ROUPA)}
+{len(regras)+2}. Fundo liso e uniforme cinza muito claro #F2F2F2 de ponta a ponta (sem degradê, sem chão, parede ou cenário), luz de estúdio difusa e frontal, só uma sombra suave e difusa logo atrás/embaixo da peça (nunca sombra dura ou comprida projetada para o lado), formato 3:4.
 {len(regras)+3}. Nada de pessoa, cabide, etiqueta ou texto."""
 
 
@@ -176,6 +205,7 @@ def gerar_foto_ia(foto: Path, ficha: dict, destino: Path) -> str:
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
-            Image.open(io.BytesIO(base64.b64decode(dados["data"]))).convert("RGB").save(destino, "JPEG", quality=88)
+            img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
+            padronizar_fundo(img).save(destino, "JPEG", quality=90)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")

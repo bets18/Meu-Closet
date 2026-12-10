@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao, FotoPeca } from '@/components/ui';
 import { api, type Lote, type Peca } from '@/lib/api';
@@ -14,6 +15,9 @@ export default function ConferirLote() {
   const [erro, setErro] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // No iOS o cabeçalho é translúcido e fica por cima do conteúdo: empurra a tela para baixo dele.
+  const alturaCabecalho = useHeaderHeight();
+  const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
 
   const carregar = useCallback(async () => {
     try {
@@ -51,14 +55,14 @@ export default function ConferirLote() {
     }
   }
 
-  if (!lote) return <Text style={st.info}>{erro || 'Carregando…'}</Text>;
+  if (!lote) return <Text style={[st.info, { marginTop: topo }]}>{erro || 'Carregando…'}</Text>;
 
   const paraConferir = lote.por_status.em_revisao ?? 0;
   const naFila = (lote.por_status.processando ?? 0) + (lote.por_status.salvando ?? 0);
   const pct = lote.total ? lote.fichas_prontas / lote.total : 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: cor.fundo }}>
+    <View style={{ flex: 1, backgroundColor: cor.fundo, paddingTop: topo }}>
       <View style={st.resumo}>
         <Text style={st.resumoTexto}>
           {naFila > 0
@@ -102,7 +106,7 @@ function Linha({ peca, aoMudar }: { peca: Peca; aoMudar: () => void }) {
     <Pressable
       onPress={() => peca.status !== 'processando' && router.push(`/peca/${peca.id}`)}
       style={({ pressed }) => [st.linha, pressed && { opacity: 0.7 }]}>
-      <FotoPeca peca={peca} modoIA={false} estilo={{ width: 64 }} />
+      <FotoPeca peca={peca} modoIA semAviso estilo={{ width: 64 }} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[st.status, { color: cores[peca.status] ?? cor.textoSuave }]}>{STATUS_TEXTO[peca.status]}</Text>
         {peca.tipo ? (

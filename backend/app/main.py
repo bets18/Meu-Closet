@@ -4,6 +4,7 @@ import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 
 from . import config, db
 from .fila import Fila
-from .fotos import caminho_absoluto, salvar_foto
+from .fotos import caminho_absoluto, girar_foto, salvar_foto
 from .ia import VOCAB
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -272,6 +273,30 @@ def refazer_foto_ia(peca_id: int):
                   "SET status='pendente', erro=NULL", (peca_id,))
     fila.avisar()
     return {"ok": True}
+
+
+class Giro(BaseModel):
+    qual: Literal["original", "ia"]
+    sentido: Literal["direita", "esquerda"]
+
+
+@app.post("/pecas/{peca_id}/girar", dependencies=auth)
+def girar(peca_id: int, giro: Giro):
+    """Gira 90° a foto principal original ou a foto IA (para fotos que ficaram deitadas)."""
+    with db.conectar() as c:
+        p = buscar_peca(c, peca_id)
+        if giro.qual == "original":
+            if not p["fotos"]:
+                raise HTTPException(409, "a peça não tem foto")
+            principal = p["fotos"][0]
+            novo = girar_foto(principal["arquivo_original"], giro.sentido)
+            c.execute("UPDATE fotos_peca SET arquivo_original=? WHERE id=?", (novo, principal["id"]))
+        else:
+            if p["foto_ia_status"] != "pronta" or not p["foto_ia"]:
+                raise HTTPException(409, "a foto IA ainda não está pronta")
+            novo = girar_foto(p["foto_ia"], giro.sentido)
+            c.execute("UPDATE fotos_ia SET arquivo=? WHERE peca_id=?", (novo, peca_id))
+        return buscar_peca(c, peca_id)
 
 
 @app.post("/pecas/{peca_id}/fotos", dependencies=auth, status_code=201)

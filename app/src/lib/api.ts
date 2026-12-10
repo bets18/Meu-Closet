@@ -111,6 +111,31 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+/**
+ * Envia um FormData com arquivos { uri, name, type } do React Native.
+ * O fetch do Expo (SDK 58) não aceita esse formato ("Unsupported FormDataPart implementation"),
+ * mas o XMLHttpRequest do React Native aceita e lê o arquivo direto do aparelho.
+ */
+async function enviarFormulario<T>(caminho: string, form: FormData): Promise<T> {
+  const { url, senha } = await credenciais();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${url}${caminho}`);
+    xhr.setRequestHeader('X-Senha', senha);
+    xhr.onload = () => {
+      let corpo: any = null;
+      try {
+        corpo = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(corpo as T);
+      else reject(new Error(corpo?.detail ?? `Erro ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error('Sem conexão com o servidor'));
+    xhr.ontimeout = () => reject(new Error('O servidor demorou demais para responder'));
+    xhr.send(form);
+  });
+}
+
 /** Fonte de imagem do backend (precisa mandar a senha no cabeçalho). */
 export function fonteFoto(caminho: string | null | undefined) {
   if (!caminho || !cache) return undefined;
@@ -134,6 +159,9 @@ export const api = {
     chamar<{ confirmadas: number }>(`/pecas/confirmar-todas${lote ? `?lote=${lote}` : ''}`, { method: 'POST' }),
   tentarDeNovo: (id: number) => chamar<Peca>(`/pecas/${id}/tentar-de-novo`, { method: 'POST' }),
   refazerFotoIA: (id: number) => chamar(`/pecas/${id}/foto-ia/gerar-de-novo`, { method: 'POST' }),
+  /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
+  girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
+    chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
   arquivar: (id: number) => chamar<Peca>(`/pecas/${id}`, { method: 'DELETE' }),
   usei: (id: number) => chamar<Peca>(`/pecas/${id}/usos`, { method: 'POST' }),
   lote: (id: string) => chamar<Lote>(`/lotes/${id}`),
@@ -157,6 +185,9 @@ export const api = {
     form.append('grupos', JSON.stringify(indices));
     form.append('observacoes', JSON.stringify(grupos.map((g) => g.obs.trim() || null)));
     if (lote) form.append('lote', lote);
-    return chamar<{ lote: string; pecas: number[] }>('/pecas/lote', { method: 'POST', body: form });
+    if (Platform.OS === 'web') {
+      return chamar<{ lote: string; pecas: number[] }>('/pecas/lote', { method: 'POST', body: form });
+    }
+    return enviarFormulario<{ lote: string; pecas: number[] }>('/pecas/lote', form);
   },
 };
