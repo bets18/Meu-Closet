@@ -119,3 +119,14 @@ def test_lote_grande_em_partes_e_pendentes(cliente):
     assert cliente.post("/pecas/confirmar-todas", params={"lote": lote}).json()["confirmadas"] == 2
     assert cliente.get("/lotes/pendentes").json()["total"] == 0
     assert len(cliente.get("/pecas").json()) == 2
+
+
+def test_fichas_antes_das_fotos_ia(cliente, monkeypatch):
+    ordem = []
+    ficha_original, foto_original = ia.gerar_ficha, ia.gerar_foto_ia
+    monkeypatch.setattr(ia, "gerar_ficha", lambda *a: (ordem.append("ficha"), ficha_original(*a))[1])
+    monkeypatch.setattr(ia, "gerar_foto_ia", lambda *a: (ordem.append("foto"), foto_original(*a))[1])
+    arquivos = [("fotos", (f"f{i}.jpg", foto(), "image/jpeg")) for i in range(6)]
+    lote = cliente.post("/pecas/lote", files=arquivos).json()["lote"]
+    esperar(lambda: cliente.get(f"/lotes/{lote}").json()["fotos_ia_prontas"] == 6)
+    assert ordem[:6] == ["ficha"] * 6

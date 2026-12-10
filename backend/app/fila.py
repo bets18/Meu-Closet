@@ -62,7 +62,10 @@ class Fila:
             fotos = [r[0] for r in c.execute(
                 "SELECT f.peca_id FROM fotos_ia f JOIN pecas p ON p.id=f.peca_id "
                 "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') ORDER BY f.peca_id")]
-        for tarefa in [("ficha", i) for i in fichas] + [("foto_ia", i) for i in fotos]:
+        # Fichas primeiro: as fotos IA (mais lentas) só começam quando não há ficha esperando,
+        # assim você já confere e usa as peças enquanto as fotos são geradas em segundo plano.
+        tarefas = [("ficha", i) for i in fichas] if fichas else [("foto_ia", i) for i in fotos]
+        for tarefa in tarefas:
             with self._trava:
                 if tarefa in self._em_andamento:
                     continue
