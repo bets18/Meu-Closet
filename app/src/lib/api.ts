@@ -111,6 +111,31 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+/**
+ * Envio de fotos. Usa XMLHttpRequest porque o fetch do Expo (SDK 58) não aceita
+ * arquivos no formato { uri, name, type }, que é o que a galeria do iPhone devolve.
+ */
+async function enviarFormulario<T>(caminho: string, form: FormData): Promise<T> {
+  const { url, senha } = await credenciais();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${url}${caminho}`);
+    xhr.setRequestHeader('X-Senha', senha);
+    xhr.timeout = 5 * 60 * 1000;
+    xhr.onload = () => {
+      let corpo: any = null;
+      try {
+        corpo = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(corpo as T);
+      else reject(new Error(corpo?.detail ?? `Erro ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error('Network request failed'));
+    xhr.ontimeout = () => reject(new Error('O envio demorou demais'));
+    xhr.send(form);
+  });
+}
+
 /** Fonte de imagem do backend (precisa mandar a senha no cabeçalho). */
 export function fonteFoto(caminho: string | null | undefined) {
   if (!caminho || !cache) return undefined;
@@ -157,6 +182,6 @@ export const api = {
     form.append('grupos', JSON.stringify(indices));
     form.append('observacoes', JSON.stringify(grupos.map((g) => g.obs.trim() || null)));
     if (lote) form.append('lote', lote);
-    return chamar<{ lote: string; pecas: number[] }>('/pecas/lote', { method: 'POST', body: form });
+    return enviarFormulario<{ lote: string; pecas: number[] }>('/pecas/lote', form);
   },
 };
