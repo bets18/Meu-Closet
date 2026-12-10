@@ -12,7 +12,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, db, ia
+from . import config, db, ia, semelhancas
 from .fotos import caminho_absoluto
 
 log = logging.getLogger("fila")
@@ -100,6 +100,7 @@ class Fila:
                 f"UPDATE pecas SET {', '.join(k + '=?' for k in colunas)}, status='em_revisao', erro=NULL "
                 "WHERE id=? AND status='processando'", (*valores, peca_id))
             c.execute("INSERT OR IGNORE INTO fotos_ia (peca_id) VALUES (?)", (peca_id,))
+            semelhancas.detectar(c, peca_id)
         log.info("ficha pronta: peça %s", peca_id)
 
     def _falhou(self, peca_id: int, tentativas: int, msg: str):

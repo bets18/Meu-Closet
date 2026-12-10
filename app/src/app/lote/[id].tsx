@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao, FotoPeca } from '@/components/ui';
@@ -15,6 +15,8 @@ export default function ConferirLote() {
   const [erro, setErro] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // havia peça para conferir: quando a última for confirmada, vai para o Armário
+  const tinhaParaConferir = useRef(false);
   // No iOS o cabeçalho é translúcido e fica por cima do conteúdo: empurra a tela para baixo dele.
   const alturaCabecalho = useHeaderHeight();
   const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
@@ -22,6 +24,12 @@ export default function ConferirLote() {
   const carregar = useCallback(async () => {
     try {
       const l = await api.lote(id);
+      const faltam = l.pecas.some((p) => ['processando', 'salvando', 'em_revisao'].includes(p.status));
+      if (tinhaParaConferir.current && !faltam) {
+        router.replace('/armario');
+        return;
+      }
+      tinhaParaConferir.current = faltam;
       setLote(l);
       setErro('');
       // continua atualizando enquanto a IA ainda trabalha
@@ -47,9 +55,8 @@ export default function ConferirLote() {
   async function confirmarTodas() {
     setConfirmando(true);
     try {
-      const { confirmadas } = await api.confirmarTodas(id === 'pendentes' ? undefined : id);
-      Alert.alert('Pronto', `${confirmadas} ${confirmadas === 1 ? 'peça foi' : 'peças foram'} para o armário.`);
-      carregar();
+      await api.confirmarTodas(id === 'pendentes' ? undefined : id);
+      router.replace('/armario');
     } finally {
       setConfirmando(false);
     }
@@ -117,6 +124,11 @@ function Linha({ peca, aoMudar }: { peca: Peca; aoMudar: () => void }) {
             <Text style={st.sub} numberOfLines={2}>{peca.descricao_curta}</Text>
             {peca.confianca && peca.confianca !== 'alta' && peca.duvidas.length > 0 && (
               <Text style={[st.sub, { color: cor.destaque }]} numberOfLines={1}>⚠ {peca.duvidas[0]}</Text>
+            )}
+            {peca.semelhantes_a_conferir > 0 && (
+              <Text style={[st.sub, { color: cor.destaque, fontWeight: '600' }]} numberOfLines={1}>
+                ⧉ parece com outra peça: confira
+              </Text>
             )}
           </>
         ) : peca.status === 'erro' ? (

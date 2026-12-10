@@ -44,6 +44,16 @@ export type Peca = {
   usos: number;
   ultimo_uso: string | null;
   fotos?: { id: number; lado: string; arquivo_original: string; principal: number }[];
+  /** quantas peças parecidas ainda esperam você dizer o que são */
+  semelhantes_a_conferir: number;
+  /** só vem ao abrir uma peça */
+  semelhantes?: Semelhante[];
+};
+
+/** Outra peça que parece com esta. 'mesma' = foto quase idêntica (provável repetida). */
+export type Semelhante = Pick<Peca, 'id' | 'tipo' | 'status' | 'descricao_curta' | 'foto_ia' | 'foto_ia_status' | 'foto_original'> & {
+  nivel: 'mesma' | 'parecida';
+  decisao: 'parecidas' | null;
 };
 
 export type Lote = {
@@ -162,6 +172,9 @@ export const api = {
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
+  /** 'mesma' arquiva a peça `id` (a repetida). */
+  decidirSemelhanca: (id: number, outra: number, decisao: 'mesma' | 'parecidas' | 'diferentes') =>
+    chamar<Peca>(`/pecas/${id}/semelhantes/${outra}`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   arquivar: (id: number) => chamar<Peca>(`/pecas/${id}`, { method: 'DELETE' }),
   usei: (id: number) => chamar<Peca>(`/pecas/${id}/usos`, { method: 'POST' }),
   lote: (id: string) => chamar<Lote>(`/lotes/${id}`),

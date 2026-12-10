@@ -143,3 +143,15 @@ CREATE TABLE IF NOT EXISTS perfil (
 CREATE INDEX IF NOT EXISTS idx_pecas_status ON pecas(status);
 CREATE INDEX IF NOT EXISTS idx_fotos_peca ON fotos_peca(peca_id);
 CREATE INDEX IF NOT EXISTS idx_usos_peca ON usos(peca_id);
+
+-- Peças repetidas ou muito parecidas (achadas sem IA). peca_a < peca_b.
+-- nivel: mesma (foto quase idêntica) | parecida (mesmo tipo, cor e estampa)
+-- decisao: NULL (você ainda não olhou) | parecidas | diferentes. 'mesma' arquiva a repetida.
+CREATE TABLE IF NOT EXISTS semelhancas (
+  peca_a INTEGER NOT NULL REFERENCES pecas(id) ON DELETE CASCADE,
+  peca_b INTEGER NOT NULL REFERENCES pecas(id) ON DELETE CASCADE,
+  nivel TEXT NOT NULL,
+  decisao TEXT,
+  criada_em TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (peca_a, peca_b)
+);
