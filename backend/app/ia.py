@@ -145,6 +145,9 @@ def gerar_ficha(fotos: list[Path], observacao: str | None) -> dict:
         raise ErroIA(f"resposta sem JSON válido: {e}") from e
 
 
+CORES_CLARAS = {"branco", "off_white", "bege", "prateado", "rosa_claro"}
+
+
 def _enquadramento(ficha: dict) -> str:
     if ficha.get("papel") == "calcado":
         return ("Foto de produto de loja online: o PAR inteiro, os dois pés juntos. Um pé de perfil "
@@ -158,6 +161,9 @@ def prompt_foto_ia(ficha: dict) -> str:
     regras += ficha.get("regras_visuais") or []
     if ficha.get("comprimento") and ficha["comprimento"] != "nao_se_aplica":
         regras.append(f"Comprimento: {ficha['comprimento'].replace('_', ' ')}.")
+    if ficha.get("cor_principal") in CORES_CLARAS:
+        regras.append("A peça é clara: separe-a do fundo com uma sombra suave projetada atrás e embaixo "
+                      "e com as bordas bem nítidas. O fundo continua #F2F2F2; não escureça nem mude a cor da peça.")
     if ficha.get("descricao_livre"):
         regras.append(f"A dona da peça avisou (vale mais que a foto): {ficha['descricao_livre']}")
     numeradas = "\n".join(f"{i}. {r}" for i, r in enumerate(regras, 1))

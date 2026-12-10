@@ -168,3 +168,11 @@ def test_prompt_foto_ia_de_calcado_mostra_o_par():
     assert "PAR" in tenis and "ghost mannequin" not in tenis
     blusa = ia.prompt_foto_ia({"papel": "parte_de_cima", "cor_principal": "preto", "descricao_curta": "blusa"})
     assert "ghost mannequin" in blusa
+
+
+def test_prompt_foto_ia_de_peca_clara_pede_sombra_sem_mudar_o_fundo():
+    from app import ia
+    branca = ia.prompt_foto_ia({"papel": "parte_de_cima", "cor_principal": "branco", "descricao_curta": "blusa"})
+    assert "sombra suave" in branca and "#F2F2F2" in branca
+    preta = ia.prompt_foto_ia({"papel": "parte_de_cima", "cor_principal": "preto", "descricao_curta": "blusa"})
+    assert "sombra suave" not in preta
