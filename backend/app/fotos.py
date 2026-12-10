@@ -35,7 +35,8 @@ def girar_foto(relativo: str, peca_id: int, graus: int) -> str:
     img = Image.open(caminho_absoluto(relativo))
     img = img.rotate(-graus, expand=True)  # PIL gira no sentido anti-horário
     pasta = config.PASTA_FOTOS / "pecas" / str(peca_id)
-    nome = f"orig_{uuid.uuid4().hex[:8]}.jpg"
-    img.save(pasta / nome, "JPEG", quality=88)
+    prefixo = relativo.rsplit("/", 1)[-1].split("_")[0].split(".")[0]  # orig ou ia
+    nome = f"{prefixo}_{uuid.uuid4().hex[:8]}.jpg"
+    img.convert("RGB").save(pasta / nome, "JPEG", quality=88)
     caminho_absoluto(relativo).unlink(missing_ok=True)
     return f"pecas/{peca_id}/{nome}"

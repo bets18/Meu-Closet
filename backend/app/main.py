@@ -286,17 +286,26 @@ async def adicionar_foto(peca_id: int, foto: UploadFile = File(...), lado: str =
         return buscar_peca(c, peca_id)
 
 
-@app.post("/pecas/{peca_id}/fotos/{foto_id}/girar", dependencies=auth)
-def girar(peca_id: int, foto_id: int, graus: int = 90):
-    """Gira a foto original (90, 180 ou 270 graus, sentido horário). Não usa IA, não custa nada."""
+@app.post("/pecas/{peca_id}/girar", dependencies=auth)
+def girar(peca_id: int, graus: int = 90, foto: str = "original"):
+    """Gira a foto da peça (90 = direita, 270 = esquerda, 180). foto: original ou ia. Não usa IA."""
     if graus not in (90, 180, 270):
         raise HTTPException(400, "graus deve ser 90, 180 ou 270")
+    if foto not in ("original", "ia"):
+        raise HTTPException(400, "foto deve ser original ou ia")
     with db.conectar() as c:
-        f = c.execute("SELECT arquivo_original FROM fotos_peca WHERE id=? AND peca_id=?", (foto_id, peca_id)).fetchone()
-        if f is None:
-            raise HTTPException(404, "foto não encontrada")
-        novo = girar_foto(f[0], peca_id, graus)
-        c.execute("UPDATE fotos_peca SET arquivo_original=? WHERE id=?", (novo, foto_id))
+        buscar_peca(c, peca_id)
+        if foto == "ia":
+            f = c.execute("SELECT arquivo FROM fotos_ia WHERE peca_id=? AND status='pronta'", (peca_id,)).fetchone()
+            if f is None or not f[0]:
+                raise HTTPException(404, "a foto IA ainda não está pronta")
+            c.execute("UPDATE fotos_ia SET arquivo=? WHERE peca_id=?", (girar_foto(f[0], peca_id, graus), peca_id))
+        else:
+            f = c.execute("SELECT id, arquivo_original FROM fotos_peca WHERE peca_id=? ORDER BY principal DESC, id",
+                          (peca_id,)).fetchone()
+            if f is None:
+                raise HTTPException(404, "foto não encontrada")
+            c.execute("UPDATE fotos_peca SET arquivo_original=? WHERE id=?", (girar_foto(f[1], peca_id, graus), f[0]))
         return buscar_peca(c, peca_id)
 
 

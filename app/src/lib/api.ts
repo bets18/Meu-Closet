@@ -159,8 +159,8 @@ export const api = {
     chamar<{ confirmadas: number }>(`/pecas/confirmar-todas${lote ? `?lote=${lote}` : ''}`, { method: 'POST' }),
   tentarDeNovo: (id: number) => chamar<Peca>(`/pecas/${id}/tentar-de-novo`, { method: 'POST' }),
   refazerFotoIA: (id: number) => chamar(`/pecas/${id}/foto-ia/gerar-de-novo`, { method: 'POST' }),
-  girar: (id: number, fotoId: number, graus = 90) =>
-    chamar<Peca>(`/pecas/${id}/fotos/${fotoId}/girar?graus=${graus}`, { method: 'POST' }),
+  girar: (id: number, graus: 90 | 270, foto: 'original' | 'ia') =>
+    chamar<Peca>(`/pecas/${id}/girar?graus=${graus}&foto=${foto}`, { method: 'POST' }),
   arquivar: (id: number) => chamar<Peca>(`/pecas/${id}`, { method: 'DELETE' }),
   usei: (id: number) => chamar<Peca>(`/pecas/${id}/usos`, { method: 'POST' }),
   lote: (id: string) => chamar<Lote>(`/lotes/${id}`),

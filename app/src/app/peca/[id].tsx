@@ -48,6 +48,8 @@ export default function DetalhePeca() {
   }
 
   const tipos = Object.keys(vocab.tipo);
+  // os botões de girar viram a foto que está na tela
+  const mostraIA = modoIA && peca.foto_ia_status === 'pronta';
 
   return (
     <>
@@ -57,15 +59,8 @@ export default function DetalhePeca() {
         <View style={st.linha}>
           <Chip texto="Foto IA" ativo={modoIA} onPress={() => setModoIA(true)} />
           <Chip texto="Original" ativo={!modoIA} onPress={() => setModoIA(false)} />
-          {!!peca.fotos?.length && (
-            <Chip
-              texto="↻ Girar foto"
-              onPress={() => {
-                setModoIA(false); // mostra a original, que é a que gira
-                executar(() => api.girar(peca.id, peca.fotos![0].id));
-              }}
-            />
-          )}
+          <Chip texto="↺" onPress={() => executar(() => api.girar(peca.id, 270, mostraIA ? 'ia' : 'original'))} />
+          <Chip texto="↻" onPress={() => executar(() => api.girar(peca.id, 90, mostraIA ? 'ia' : 'original'))} />
           {peca.foto_ia_status === 'erro' && (
             <Chip texto="Refazer foto IA" onPress={() => executar(() => api.refazerFotoIA(peca.id))} />
           )}
