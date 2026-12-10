@@ -54,7 +54,11 @@ export default function DetalhePeca() {
   return (
     <>
       <Stack.Screen options={{ title: rotulo(v.tipo) }} />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 60 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets // a caixa de texto sobe junto com o teclado
+        keyboardDismissMode="interactive">
         <FotoPeca peca={peca} modoIA={modoIA} estilo={{ width: '70%', alignSelf: 'center' }} />
         <View style={st.linha}>
           <Chip texto="Foto IA" ativo={modoIA} onPress={() => setModoIA(true)} />

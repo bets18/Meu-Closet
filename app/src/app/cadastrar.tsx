@@ -2,7 +2,8 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -106,10 +107,14 @@ export default function Cadastrar() {
     }
   }
 
+  const alturaCabecalho = useHeaderHeight();
   const umSelecionado = selecionados.length === 1 ? grupos.find((g) => g.id === selecionados[0]) : undefined;
 
   return (
-    <View style={{ flex: 1, backgroundColor: cor.fundo }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: cor.fundo }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={alturaCabecalho}>
       <View style={st.topo}>
         <Botao titulo="Escolher fotos" onPress={escolherDaGaleria} estilo={{ flex: 1 }} />
         <Botao titulo="Tirar foto" tipo="contorno" onPress={tirarFoto} estilo={{ flex: 1 }} />
@@ -173,7 +178,7 @@ export default function Cadastrar() {
           desativado={!grupos.length || !!enviando}
         />
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
