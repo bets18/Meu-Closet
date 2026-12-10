@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from . import config, db
 from .fila import Fila
-from .fotos import caminho_absoluto, salvar_foto
+from .fotos import caminho_absoluto, girar_foto, salvar_foto
 from .ia import VOCAB
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -283,6 +283,20 @@ async def adicionar_foto(peca_id: int, foto: UploadFile = File(...), lado: str =
         buscar_peca(c, peca_id)
         rel = salvar_foto(conteudo, peca_id)
         c.execute("INSERT INTO fotos_peca (peca_id, lado, arquivo_original) VALUES (?,?,?)", (peca_id, lado, rel))
+        return buscar_peca(c, peca_id)
+
+
+@app.post("/pecas/{peca_id}/fotos/{foto_id}/girar", dependencies=auth)
+def girar(peca_id: int, foto_id: int, graus: int = 90):
+    """Gira a foto original (90, 180 ou 270 graus, sentido horário). Não usa IA, não custa nada."""
+    if graus not in (90, 180, 270):
+        raise HTTPException(400, "graus deve ser 90, 180 ou 270")
+    with db.conectar() as c:
+        f = c.execute("SELECT arquivo_original FROM fotos_peca WHERE id=? AND peca_id=?", (foto_id, peca_id)).fetchone()
+        if f is None:
+            raise HTTPException(404, "foto não encontrada")
+        novo = girar_foto(f[0], peca_id, graus)
+        c.execute("UPDATE fotos_peca SET arquivo_original=? WHERE id=?", (novo, foto_id))
         return buscar_peca(c, peca_id)
 
 

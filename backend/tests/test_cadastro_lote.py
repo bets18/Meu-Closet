@@ -130,3 +130,16 @@ def test_fichas_antes_das_fotos_ia(cliente, monkeypatch):
     lote = cliente.post("/pecas/lote", files=arquivos).json()["lote"]
     esperar(lambda: cliente.get(f"/lotes/{lote}").json()["fotos_ia_prontas"] == 6)
     assert ordem[:6] == ["ficha"] * 6
+
+
+def test_girar_foto(cliente):
+    pid = cliente.post("/pecas/lote", files=[("fotos", ("a.jpg", foto(tamanho=(600, 400)), "image/jpeg"))]).json()["pecas"][0]
+    p = cliente.get(f"/pecas/{pid}").json()
+    fid, antigo = p["fotos"][0]["id"], p["fotos"][0]["arquivo_original"]
+    r = cliente.post(f"/pecas/{pid}/fotos/{fid}/girar", params={"graus": 90})
+    assert r.status_code == 200, r.text
+    novo = r.json()["fotos"][0]["arquivo_original"]
+    assert novo != antigo and r.json()["foto_original"] == novo
+    img = Image.open(io.BytesIO(cliente.get(f"/fotos/{novo}").content))
+    assert img.size == (400, 600)
+    assert cliente.post(f"/pecas/{pid}/fotos/{fid}/girar", params={"graus": 45}).status_code == 400

@@ -57,6 +57,15 @@ export default function DetalhePeca() {
         <View style={st.linha}>
           <Chip texto="Foto IA" ativo={modoIA} onPress={() => setModoIA(true)} />
           <Chip texto="Original" ativo={!modoIA} onPress={() => setModoIA(false)} />
+          {!!peca.fotos?.length && (
+            <Chip
+              texto="↻ Girar foto"
+              onPress={() => {
+                setModoIA(false); // mostra a original, que é a que gira
+                executar(() => api.girar(peca.id, peca.fotos![0].id));
+              }}
+            />
+          )}
           {peca.foto_ia_status === 'erro' && (
             <Chip texto="Refazer foto IA" onPress={() => executar(() => api.refazerFotoIA(peca.id))} />
           )}

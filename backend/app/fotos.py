@@ -28,3 +28,14 @@ def salvar_foto(conteudo: bytes, peca_id: int, prefixo: str = "orig") -> str:
 
 def caminho_absoluto(relativo: str) -> Path:
     return config.PASTA_FOTOS / relativo
+
+
+def girar_foto(relativo: str, peca_id: int, graus: int) -> str:
+    """Gira a foto (sentido horário) e salva com nome novo, para o celular não mostrar a antiga do cache."""
+    img = Image.open(caminho_absoluto(relativo))
+    img = img.rotate(-graus, expand=True)  # PIL gira no sentido anti-horário
+    pasta = config.PASTA_FOTOS / "pecas" / str(peca_id)
+    nome = f"orig_{uuid.uuid4().hex[:8]}.jpg"
+    img.save(pasta / nome, "JPEG", quality=88)
+    caminho_absoluto(relativo).unlink(missing_ok=True)
+    return f"pecas/{peca_id}/{nome}"
