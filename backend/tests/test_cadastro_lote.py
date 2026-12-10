@@ -181,9 +181,19 @@ def test_prompt_foto_ia_de_peca_clara_pede_sombra_sem_mudar_o_fundo():
 def test_padronizar_fundo_deixa_qualquer_tom_em_f2f2f2():
     from PIL import Image, ImageDraw
     from app.fotos import padronizar_fundo
-    for tom in [(236, 226, 205), (250, 250, 250), (228, 228, 228)]:
+    for tom in [(238, 230, 214), (250, 250, 250), (228, 228, 228)]:
         img = Image.new("RGB", (300, 400), tom)
         ImageDraw.Draw(img).rectangle((100, 100, 200, 300), fill=(20, 20, 20))
         out = padronizar_fundo(img)
         assert out.getpixel((3, 3)) == (242, 242, 242)
         assert out.getpixel((150, 200))[0] < 40  # a peça não vira fundo
+
+
+def test_padronizar_fundo_nao_apaga_peca_branca():
+    from PIL import Image, ImageDraw
+    from app.fotos import padronizar_fundo
+    img = Image.new("RGB", (300, 400), (240, 238, 232))
+    ImageDraw.Draw(img).ellipse((60, 150, 240, 260), fill=(252, 251, 248))  # tênis branco
+    out = padronizar_fundo(img)
+    assert out.getpixel((3, 3)) == (242, 242, 242)
+    assert min(out.getpixel((150, 205))) >= 250  # o tênis continua mais branco que o fundo

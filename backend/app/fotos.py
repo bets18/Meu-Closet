@@ -65,15 +65,15 @@ def padronizar_fundo(img: Image.Image) -> Image.Image:
         return img
     luts = []
     for canal, alvo in zip(fundo, FUNDO):
-        g = min(1.15, max(0.9, alvo / max(canal, 1)))  # limite: não muda muito a cor da peça
+        g = min(1.2, max(0.9, alvo / max(canal, 1)))  # limite: não muda muito a cor da peça
         luts += [min(255, round(v * g)) for v in range(256)]
     img = img.point(luts)
 
     marca = img.copy()
     for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
                  (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)):
-        if max(abs(a - b) for a, b in zip(marca.getpixel((x, y)), FUNDO)) <= 14:
-            ImageDraw.floodfill(marca, (x, y), (255, 0, 255), thresh=14)
+        if max(abs(a - b) for a, b in zip(marca.getpixel((x, y)), FUNDO)) <= 4:
+            ImageDraw.floodfill(marca, (x, y), (255, 0, 255), thresh=4)
     r, g, b = marca.split()
     mascara = ImageChops.multiply(ImageChops.multiply(r.point(lambda v: 255 if v == 255 else 0),
                                                       g.point(lambda v: 255 if v == 0 else 0)),
