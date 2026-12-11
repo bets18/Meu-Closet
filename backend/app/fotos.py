@@ -34,7 +34,7 @@ COR_FUNDO = (242, 242, 242)  # #F2F2F2: o mesmo fundo em todas as fotos IA
 COR_FUNDO_LOOK = (239, 221, 225)  # #EFDDE1: rosado suave, escolhido por ela (11/12)
 
 
-def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO) -> Image.Image:
+def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO, rosado: bool = False) -> Image.Image:
     """Deixa o fundo da foto IA exatamente #F2F2F2.
 
     A IA entrega fundos levemente diferentes (mais bege, mais branco). Aqui:
@@ -53,6 +53,8 @@ def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO) ->
         x += f.width
     medianas = ImageStat.Stat(borda).median
     ganhos = [min(1.15, max(0.85, alvo / max(1, med))) for alvo, med in zip(cor, medianas)]
+    if rosado:  # não corrige o tom da foto inteira: deixava o manequim esverdeado
+        ganhos = [1.0, 1.0, 1.0]
     canais = [c.point(lambda v, g=g: min(255, round(v * g))) for c, g in zip(img.split(), ganhos)]
     img = Image.merge("RGB", canais)
 
@@ -60,6 +62,14 @@ def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO) ->
     dif = ImageChops.difference(img, fundo).split()
     maior = ImageChops.lighter(ImageChops.lighter(dif[0], dif[1]), dif[2])
     perto = maior.point(lambda v: 255 if v <= 8 else 0)
+    if rosado:
+        # fundo rosado dos looks: a IA faz manchas mais claras/escuras; tudo que é rosado e encosta na borda vira fundo.
+        # Rosado = vermelho acima do verde e azul >= verde (peça branca, manequim cinza e bege ficam de fora).
+        r, g, b = img.split()
+        tom = ImageChops.multiply(
+            ImageChops.subtract(r, g, offset=-7).point(lambda v: 255 if v > 0 else 0),
+            ImageChops.subtract(b, g, offset=3).point(lambda v: 255 if v > 0 else 0))
+        perto = ImageChops.lighter(perto, ImageChops.multiply(tom, maior.point(lambda v: 255 if v <= 45 else 0)))
     # só conta como fundo o que encosta na borda: as partes claras DENTRO da peça (ex.: tênis branco) ficam intactas
     marcado = perto.copy()
     for x in range(0, w, 8):

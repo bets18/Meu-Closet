@@ -37,3 +37,15 @@ def test_fundo_do_look_tem_cor_propria():
     out = padronizar_fundo(img, COR_FUNDO_LOOK)
     assert out.getpixel((5, 5)) == COR_FUNDO_LOOK
     assert min(out.getpixel((150, 200))) >= 235  # o manequim continua claro e se destaca
+
+
+def test_fundo_rosado_tira_manchas_sem_comer_peca_branca_nem_manequim():
+    from PIL import Image
+    from app.fotos import COR_FUNDO_LOOK, padronizar_fundo
+    img = Image.new("RGB", (300, 400), (229, 193, 197))  # rosa mais escuro nos cantos
+    img.paste((250, 224, 227), (40, 40, 260, 360))  # mancha clara em volta
+    img.paste((255, 255, 255), (110, 100, 190, 200))  # blusa branca
+    img.paste((200, 200, 196), (110, 200, 190, 300))  # manequim cinza
+    out = padronizar_fundo(img, COR_FUNDO_LOOK, rosado=True)
+    assert out.getpixel((5, 5)) == COR_FUNDO_LOOK and out.getpixel((60, 60)) == COR_FUNDO_LOOK
+    assert out.getpixel((150, 150)) == (255, 255, 255) and out.getpixel((150, 250)) == (200, 200, 196)

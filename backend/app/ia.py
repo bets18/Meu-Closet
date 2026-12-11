@@ -355,7 +355,7 @@ MANEQUIM = Path(__file__).parent / "assets" / "manequim_v2.jpg"  # o manequim qu
 
 # Jeito de vestir dela: vale para todo look (perfil e correções de 09/12).
 REGRAS_DELA = [
-    "Calças sempre compridas e por cima do tênis: a barra cobre a parte de cima do calçado.",
+    "Calças sempre compridas e por cima do tênis: a barra cobre a parte de cima do calçado, incluindo os cadarços (só a ponta aparece).",
     "Blusa sempre por fora da calça ou da saia, nunca por dentro.",
     "Salto só com vestido ou saia, nunca com calça.",
 ]
@@ -388,9 +388,8 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
         "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
         "mesma cor, estampa, tecido, comprimento, amarração e detalhes. Não invente nem troque nada.",
         *REGRAS_DELA,
-        "Pose padrão de catálogo: manequim totalmente DE FRENTE para a câmera, em pé e reto, ombros e quadril retos "
-        "(nada virado ou torto), peso nas duas pernas, pés lado a lado levemente afastados, braços relaxados ao lado "
-        "do corpo. Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
+        "Manequim DE FRENTE para a câmera: peito e quadril virados para a frente (nada de corpo de lado, de costas "
+        "ou andando). Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
         "Fundo de estúdio liso e uniforme rosado suave #EFDDE1 de ponta a ponta, sem degradê, "
         "sem parede, cenário ou linha de chão. Luz de estúdio com leve luz de recorte nas bordas para o manequim e as roupas "
         "se destacarem bem do fundo, e uma sombra suave e curta no chão, aos pés. O manequim mantém a cor da primeira "
@@ -406,7 +405,7 @@ PEÇAS (imagem 2 em diante):
 {itens}
 
 PARTE LIVRE (aqui você pode criar):
-Detalhes de styling são bem-vindos, como a manga dobrada ou a jaqueta aberta, desde que não mudem as peças."""
+Pose estilosa e descolada de editorial de moda jovem, sempre de frente: peso numa perna com o quadril levemente jogado, uma mão no bolso ou na cintura, a outra solta ou segurando a alça da bolsa, cabeça levemente inclinada, um pé um pouco à frente do outro. Varie a pose de um look para outro. Detalhes de styling são bem-vindos, como a manga dobrada ou a jaqueta aberta, desde que não mudem as peças."""
 
 
 def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, manequim: Path | None = None) -> str:
@@ -430,6 +429,6 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
             img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
-            padronizar_fundo(img, COR_FUNDO_LOOK).save(destino, "JPEG", quality=90)
+            padronizar_fundo(img, COR_FUNDO_LOOK, rosado=True).save(destino, "JPEG", quality=90)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")
