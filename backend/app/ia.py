@@ -158,7 +158,10 @@ ENQUADRAMENTO = {
                  "(em pé ou flat lay). Sem pessoa ou manequim.",
 }
 CORES_CLARAS = {"branco", "off_white", "bege", "rosa_claro", "azul_claro", "prateado"}
-ENQUADRAMENTO_ROUPA ="Estilo manequim invisível (ghost mannequin), peça de frente, inteira no quadro."
+ENQUADRAMENTO_ROUPA = ("Estilo manequim invisível (ghost mannequin): a peça VESTIDA num manequim invisível, com volume "
+                       "de corpo (cintura, quadril e pernas preenchidos, abertura das pernas/mangas mostrando o avesso), "
+                       "de frente, inteira no quadro. Fotografe a peça de novo: não recorte nem reaproveite a foto "
+                       "anexada, e nunca a mostre dobrada, deitada ou chapada.")
 
 
 def prompt_foto_ia(ficha: dict) -> str:
