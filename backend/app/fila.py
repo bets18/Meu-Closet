@@ -13,7 +13,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from . import config, db, ia, semelhancas
-from .fotos import caminho_absoluto
+from .fotos import caminho_absoluto, publicar
 
 log = logging.getLogger("fila")
 MAX_TENTATIVAS = 3
@@ -57,15 +57,7 @@ class Fila:
             self._acordar.clear()
 
     def _distribuir(self):
-        with db.conectar() as c:
-            fichas = [r[0] for r in c.execute("SELECT id FROM pecas WHERE status='processando' ORDER BY id")]
-            fotos = [r[0] for r in c.execute(
-                "SELECT f.peca_id FROM fotos_ia f JOIN pecas p ON p.id=f.peca_id "
-                "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') ORDER BY f.peca_id")]
-            looks = [r[0] for r in c.execute(
-                "SELECT id FROM looks WHERE imagem_status='pendente' AND status='guardado' ORDER BY id")]
-        tarefas = [("ficha", i) for i in fichas] + [("look", i) for i in looks] + [("foto_ia", i) for i in fotos]
-        for tarefa in tarefas:
+        for tarefa in pendentes():
             with self._trava:
                 if tarefa in self._em_andamento:
                     continue
@@ -132,9 +124,11 @@ class Fila:
                 if not atual:
                     raise ia.ErroIA("o look ainda não tem imagem para ajustar")
                 img = caminho_absoluto(atual[1])
-                chroma = img.with_name(img.stem + "_chroma.png")  # a IA mantém o fundo chroma, que vira rosa depois
+                # a IA mantém o fundo chroma, que vira rosa depois
+                chroma = caminho_absoluto(atual[1].rsplit(".", 1)[0] + "_chroma.png")
                 ajuste = (chroma if chroma.exists() else img, pedido)
             prompt = ia.gerar_imagem_look(fotos, pecas, caminho_absoluto(rel), caminho_absoluto(m[0]) if m else None, ajuste)
+            publicar(rel)
         except Exception as e:
             log.warning("imagem do look %s: %s", look_id, e)
             with db.conectar() as c:
@@ -157,7 +151,7 @@ class Fila:
                 c.execute("UPDATE pecas SET status='erro', erro=?, tentativas=? WHERE id=?", (msg, tentativas, peca_id))
             else:
                 c.execute("UPDATE pecas SET erro=?, tentativas=? WHERE id=?", (msg, tentativas, peca_id))
-        if tentativas < MAX_TENTATIVAS and not self._parar.is_set():
+        if tentativas < MAX_TENTATIVAS and not self._parar.is_set() and not config.NUVEM:
             time.sleep(0 if config.IA_DE_MENTIRA else 20 * tentativas)  # espera mais a cada falha
 
     def _foto_ia(self, peca_id: int):
@@ -170,6 +164,7 @@ class Fila:
         rel = f"pecas/{peca_id}/ia_{uuid.uuid4().hex[:8]}.jpg"  # nome novo a cada versão (o celular não mostra a antiga do cache)
         try:
             prompt = ia.gerar_foto_ia(caminho_absoluto(foto[0]), db.linha_para_dict(peca), caminho_absoluto(rel))
+            publicar(rel)
         except Exception as e:
             with db.conectar() as c:
                 c.execute("UPDATE fotos_ia SET status='erro', erro=? WHERE peca_id=?", (str(e)[:500], peca_id))
@@ -178,3 +173,59 @@ class Fila:
             c.execute("UPDATE fotos_ia SET status='pronta', arquivo=?, prompt=?, custo=?, erro=NULL WHERE peca_id=?",
                       (rel, prompt, 0 if config.IA_DE_MENTIRA else ia.CUSTO_FOTO_IA, peca_id))
         log.info("foto IA pronta: peça %s", peca_id)
+
+
+def pendentes() -> list[tuple[str, int]]:
+    """O que falta fazer, em ordem: fichas, imagens de look, fotos IA das peças."""
+    with db.conectar() as c:
+        fichas = [r[0] for r in c.execute("SELECT id FROM pecas WHERE status='processando' ORDER BY id")]
+        fotos = [r[0] for r in c.execute(
+            "SELECT f.peca_id FROM fotos_ia f JOIN pecas p ON p.id=f.peca_id "
+            "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') ORDER BY f.peca_id")]
+        looks = [r[0] for r in c.execute(
+            "SELECT id FROM looks WHERE imagem_status='pendente' AND status='guardado' ORDER BY id")]
+    return [("ficha", i) for i in fichas] + [("look", i) for i in looks] + [("foto_ia", i) for i in fotos]
+
+
+# ---------- nuvem: sem processo ligado o tempo todo, o app chama /fila/trabalhar ----------
+TRAVA_SEGUNDOS = 330  # uma tarefa presa há mais que isso (o pedido na Vercel morre em 300 s) pode ser retomada
+
+
+def _pegar(tarefa) -> bool:
+    """Marca a tarefa como "estou fazendo" no banco; falso se outro pedido já pegou."""
+    chave = f"{tarefa[0]}:{tarefa[1]}"
+    with db.conectar() as c:
+        c.execute("DELETE FROM fila_trava WHERE desde < ?", (time.time() - TRAVA_SEGUNDOS,))
+        return c.execute("INSERT OR IGNORE INTO fila_trava (tarefa, desde) VALUES (?,?)",
+                         (chave, time.time())).rowcount == 1
+
+
+def _soltar(tarefa):
+    with db.conectar() as c:
+        c.execute("DELETE FROM fila_trava WHERE tarefa=?", (f"{tarefa[0]}:{tarefa[1]}",))
+
+
+def trabalhar_agora(maximo: int = config.IA_PARALELO) -> dict:
+    """Faz até `maximo` tarefas da fila ao mesmo tempo e espera terminarem (cabe nos 5 min da Vercel)."""
+    fila = Fila.__new__(Fila)  # só os métodos de trabalho; sem thread
+    fila._parar = threading.Event()
+    pegas = []
+    for tarefa in pendentes():
+        if len(pegas) >= maximo:
+            break
+        if _pegar(tarefa):
+            pegas.append(tarefa)
+
+    def fazer(tarefa):
+        tipo, ident = tarefa
+        try:
+            {"ficha": fila._ficha, "foto_ia": fila._foto_ia, "look": fila._imagem_look}[tipo](ident)
+        except Exception:
+            log.exception("tarefa %s falhou", tarefa)
+        finally:
+            _soltar(tarefa)
+
+    if pegas:
+        with ThreadPoolExecutor(max_workers=maximo) as pool:
+            list(pool.map(fazer, pegas))
+    return {"feitas": len(pegas), "faltam": len(pendentes())}

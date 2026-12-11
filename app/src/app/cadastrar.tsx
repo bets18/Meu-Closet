@@ -12,7 +12,8 @@ import { cor } from '@/lib/tema';
 type Foto = { uri: string; nome: string; tipo: string };
 type Grupo = { id: string; fotos: Foto[]; obs: string };
 
-const FOTOS_POR_ENVIO = 8; // lotes grandes vão em partes, para não travar a conexão
+// lotes grandes vão em partes, para não travar a conexão (no navegador, a Vercel aceita até 4,5 MB por envio)
+const FOTOS_POR_ENVIO = Platform.OS === 'web' ? 4 : 8;
 let contador = 0;
 const novoId = () => `g${contador++}`;
 

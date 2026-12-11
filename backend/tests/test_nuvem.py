@@ -1,0 +1,144 @@
+"""Modo nuvem (Vercel + Turso) com um Turso de mentira: um SQLite local atrás da mesma API HTTP."""
+import base64
+import json
+import shutil
+import sqlite3
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, ia, turso
+
+from .conftest import SENHA, foto
+
+
+def _turso_falso(arquivo_db):
+    def valor(v):
+        t = v["type"]
+        return None if t == "null" else int(v["value"]) if t == "integer" else \
+            base64.b64decode(v["base64"]) if t == "blob" else v["value"]
+
+    def de_python(v):
+        if v is None:
+            return {"type": "null"}
+        if isinstance(v, int):
+            return {"type": "integer", "value": str(v)}
+        if isinstance(v, float):
+            return {"type": "float", "value": v}
+        if isinstance(v, bytes):
+            return {"type": "blob", "base64": base64.b64encode(v).decode()}
+        return {"type": "text", "value": v}
+
+    def responder(pedido: httpx.Request):
+        assert pedido.headers["Authorization"] == "Bearer segredo"
+        corpo = json.loads(pedido.content)
+        c = sqlite3.connect(arquivo_db, isolation_level=None)  # cada pedido: uma conexão nova, commit automático
+        resultados = []
+        for r in corpo["requests"]:
+            try:
+                if r["type"] == "close":
+                    resultados.append({"type": "ok", "response": {"type": "close"}})
+                elif r["type"] == "sequence":
+                    c.executescript(r["sql"])
+                    resultados.append({"type": "ok", "response": {"type": "sequence"}})
+                else:
+                    cur = c.execute(r["stmt"]["sql"], [valor(a) for a in r["stmt"].get("args", [])])
+                    linhas = cur.fetchall()
+                    resultados.append({"type": "ok", "response": {"type": "execute", "result": {
+                        "cols": [{"name": d[0]} for d in (cur.description or [])],
+                        "rows": [[de_python(v) for v in linha] for linha in linhas],
+                        "affected_row_count": max(cur.rowcount, 0),
+                        "last_insert_rowid": str(cur.lastrowid) if cur.lastrowid else None}}})
+            except sqlite3.Error as e:
+                resultados.append({"type": "error", "error": {"message": str(e)}})
+        c.close()
+        return httpx.Response(200, json={"baton": None, "results": resultados})
+
+    return responder
+
+
+@pytest.fixture()
+def nuvem(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "NUVEM", True)
+    monkeypatch.setattr(config, "TURSO_URL", "libsql://banco-falso.turso.io")
+    monkeypatch.setattr(config, "TURSO_TOKEN", "segredo")
+    monkeypatch.setattr(config, "PASTA_FOTOS", tmp_path / "cache")
+    monkeypatch.setattr(config, "APP_SENHA", SENHA)
+    monkeypatch.setattr(config, "IA_DE_MENTIRA", True)
+    monkeypatch.setattr(config, "CRON_SECRET", "cron123")
+    monkeypatch.setattr(ia, "ATRASO_MENTIRA", 0)
+    monkeypatch.setattr(turso, "_cliente", httpx.Client(transport=httpx.MockTransport(_turso_falso(tmp_path / "turso.db"))))
+    from app.main import app
+    with TestClient(app, headers={"X-Senha": SENHA}) as c:
+        c.cache = tmp_path / "cache"
+        yield c
+
+
+def test_cadastro_fila_e_fotos_ficam_no_banco(nuvem):
+    assert nuvem.get("/saude").json()["fila"] == "sob_demanda"
+    r = nuvem.post("/pecas/lote", files=[("fotos", ("a.jpg", foto("navy"), "image/jpeg"))]).json()
+    pid = r["pecas"][0]
+    assert nuvem.get(f"/pecas/{pid}").json()["status"] == "processando"  # sem fila automática na nuvem
+
+    shutil.rmtree(nuvem.cache)  # o /tmp da Vercel some entre pedidos: tudo tem que vir do banco
+    feito = nuvem.post("/fila/trabalhar").json()
+    assert feito["feitas"] == 1
+    p = nuvem.get(f"/pecas/{pid}").json()
+    assert p["status"] == "em_revisao" and p["foto_ia_status"] == "pendente"
+
+    shutil.rmtree(nuvem.cache)
+    nuvem.post("/fila/trabalhar")
+    p = nuvem.get(f"/pecas/{pid}").json()
+    assert p["foto_ia_status"] == "pronta"
+    shutil.rmtree(nuvem.cache)
+    for arq in (p["foto_original"], p["foto_ia"]):
+        img = nuvem.get(f"/fotos/{arq}")
+        assert img.status_code == 200 and img.content[:2] == b"\xff\xd8"  # JPEG
+    assert nuvem.post("/fila/trabalhar").json() == {"feitas": 0, "faltam": 0}
+
+
+def test_girar_e_look_na_nuvem(nuvem):
+    ids = nuvem.post("/pecas/lote", files=[("fotos", ("a.jpg", foto("red"), "image/jpeg")),
+                                          ("fotos", ("b.jpg", foto("blue"), "image/jpeg"))]).json()["pecas"]
+    while nuvem.post("/fila/trabalhar").json()["faltam"]:
+        pass
+    p = nuvem.get(f"/pecas/{ids[0]}").json()
+    antiga = p["foto_original"]
+    girada = nuvem.post(f"/pecas/{ids[0]}/girar", json={"qual": "original", "sentido": "direita"}).json()
+    assert girada["foto_original"] != antiga
+    assert nuvem.get(f"/fotos/{antiga}").status_code == 404  # a antiga saiu do banco
+    assert nuvem.get(f"/fotos/{girada['foto_original']}").status_code == 200
+
+    for i in ids:
+        nuvem.post(f"/pecas/{i}/confirmar")
+    resp = nuvem.post("/looks", json={"pecas": ids[:1]})
+    assert resp.status_code == 201, resp.text
+    look = resp.json()
+    r = nuvem.post(f"/looks/{look['id']}/refazer-imagem")
+    assert r.status_code == 200
+    while nuvem.post("/fila/trabalhar").json()["faltam"]:
+        pass
+    look = nuvem.get(f"/looks/{look['id']}").json()
+    assert look["imagem_status"] == "pronta"
+    assert nuvem.get(f"/fotos/{look['imagem']}").status_code == 200
+
+
+def test_trava_impede_fazer_a_mesma_tarefa_duas_vezes(nuvem):
+    from app import fila
+    assert fila._pegar(("look", 7)) is True
+    assert fila._pegar(("look", 7)) is False
+    fila._soltar(("look", 7))
+    assert fila._pegar(("look", 7)) is True
+
+
+def test_manutencao_aceita_o_segredo_da_vercel(nuvem):
+    sem = TestClient(nuvem.app)
+    assert sem.get("/manutencao").status_code == 401
+    assert sem.get("/manutencao", headers={"Authorization": "Bearer cron123"}).json() == {"apagadas": 0}
+
+
+def test_localtime_vira_fuso_do_brasil():
+    c = turso.Conexao("libsql://x.turso.io", "t", "-3 hours")
+    assert c._sql("date('now','localtime')") == "date('now','-3 hours')"
+    assert c._url == "https://x.turso.io/v2/pipeline"

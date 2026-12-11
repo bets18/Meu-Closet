@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import config
+from . import config, turso
 
 CAMPOS_LISTA = {"cores_secundarias", "regras_visuais", "climas", "estilos", "ocasioes", "detalhes", "duvidas"}
 
@@ -16,7 +16,7 @@ def iniciar() -> None:
         for sql in MIGRACOES:  # colunas novas em bancos que já existiam
             try:
                 c.execute(sql)
-            except sqlite3.OperationalError as e:
+            except (sqlite3.OperationalError, turso.ErroTurso) as e:
                 if "duplicate column" not in str(e):
                     raise
 
@@ -32,6 +32,9 @@ MIGRACOES = [
 
 @contextmanager
 def conectar():
+    if config.NUVEM:
+        yield turso.Conexao(config.TURSO_URL, config.TURSO_TOKEN, config.AJUSTE_HORA)
+        return
     c = sqlite3.connect(config.ARQUIVO_BANCO, timeout=30)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")

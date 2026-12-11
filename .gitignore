@@ -12,3 +12,8 @@ app/android/
 
 # versão web gerada pelo deploy/enviar.sh
 deploy/web/
+
+# pacote gerado pelo deploy/vercel.sh e o vínculo com o projeto na Vercel
+deploy/vercel-site/
+.vercel/
+.env*.local

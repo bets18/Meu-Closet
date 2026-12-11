@@ -173,3 +173,16 @@ CREATE TABLE IF NOT EXISTS gastos_ia (
   custo REAL NOT NULL,           -- US$, estimado
   criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Só na nuvem (Vercel + Turso): as fotos ficam no próprio banco, porque lá não existe disco que dure.
+CREATE TABLE IF NOT EXISTS arquivos (
+  caminho TEXT PRIMARY KEY,       -- o mesmo caminho relativo da pasta de fotos (ex.: pecas/3/orig_ab12cd34.jpg)
+  dados BLOB NOT NULL,
+  criado_em REAL NOT NULL         -- segundos desde 1970 (para a limpeza de 30 dias)
+);
+
+-- Só na nuvem: quem já está fazendo cada tarefa da fila (evita gerar a mesma imagem duas vezes e pagar dobrado).
+CREATE TABLE IF NOT EXISTS fila_trava (
+  tarefa TEXT PRIMARY KEY,        -- ex.: look:12
+  desde REAL NOT NULL
+);

@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 from pillow_heif import register_heif_opener
 
-from . import config
+from . import armazem, config
 
 register_heif_opener()
 
@@ -27,6 +27,7 @@ def salvar_em(conteudo: bytes, pasta_rel: str, prefixo: str) -> str:
     pasta.mkdir(parents=True, exist_ok=True)
     nome = f"{prefixo}_{uuid.uuid4().hex[:8]}.jpg"
     img.save(pasta / nome, "JPEG", quality=88)
+    publicar(f"{pasta_rel}/{nome}")
     return f"{pasta_rel}/{nome}"
 
 
@@ -151,9 +152,19 @@ def girar_foto(relativo: str, sentido: str) -> str:
     prefixo = nome.split("_", 1)[0]
     novo = f"{pasta}/{prefixo}_{uuid.uuid4().hex[:8]}.jpg"
     girada.convert("RGB").save(caminho_absoluto(novo), "JPEG", quality=92)
-    antigo.unlink(missing_ok=True)
+    publicar(novo)
+    armazem.apagar(relativo)
     return novo
 
 
 def caminho_absoluto(relativo: str) -> Path:
-    return config.PASTA_FOTOS / relativo
+    """Caminho na pasta de fotos. Na nuvem, baixa o arquivo do banco se ele ainda não está no cache."""
+    return armazem.garantir(relativo)
+
+
+def publicar(relativo: str) -> None:
+    """Chamar depois de gravar uma foto: na nuvem ela vai para o banco (junto com a versão _chroma.png, se houver)."""
+    armazem.enviar(relativo)
+    chroma = relativo.rsplit(".", 1)[0] + "_chroma.png"
+    if (config.PASTA_FOTOS / chroma).is_file():
+        armazem.enviar(chroma)

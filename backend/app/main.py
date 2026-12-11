@@ -9,23 +9,36 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from . import config, db, limpeza, semelhancas
+from . import armazem, config, db, limpeza, semelhancas
 from .fila import Fila
-from .fotos import caminho_absoluto, girar_foto, salvar_em, salvar_foto
+from .fotos import caminho_absoluto, girar_foto, publicar, salvar_em, salvar_foto
 from .ia import VOCAB
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 MAX_FOTOS_LOTE = 60
-fila: Fila  # criada ao ligar o servidor
+
+
+class _FilaNaNuvem:
+    """Na nuvem não há processo ligado o tempo todo: o app chama /fila/trabalhar enquanto houver tarefa."""
+
+    def avisar(self):
+        pass
+
+
+fila: Fila | _FilaNaNuvem = _FilaNaNuvem()
 
 
 @asynccontextmanager
 async def ciclo(_app):
     global fila
     db.iniciar()
+    if config.NUVEM:  # na Vercel: sem fila em segundo plano; a limpeza vem pela chamada diária /manutencao
+        fila = _FilaNaNuvem()
+        yield
+        return
     with db.conectar() as c:  # peças cadastradas antes desta função existir também são comparadas
         semelhancas.detectar_todas(c)
     fila = Fila()
@@ -38,6 +51,7 @@ async def ciclo(_app):
 
 async def _limpeza_diaria():
     """Uma vez por dia apaga versões de imagem não usadas com mais de 30 dias (regra aprovada)."""
+    await asyncio.sleep(60)  # não disputa com o começo do servidor
     while True:
         try:
             await asyncio.to_thread(limpeza.limpar)
@@ -80,7 +94,27 @@ def gastos():
 
 @app.get("/saude")
 def saude():
-    return {"ok": True, "ia": "mentira" if config.IA_DE_MENTIRA else "gemini"}
+    return {"ok": True, "ia": "mentira" if config.IA_DE_MENTIRA else "gemini",
+            "fila": "sob_demanda" if config.NUVEM else "automatica"}
+
+
+@app.post("/fila/trabalhar", dependencies=auth)
+def fila_trabalhar():
+    """Na nuvem: faz o que está na fila (fichas, fotos IA, imagens de look) e responde quando terminar."""
+    if not config.NUVEM:
+        return {"feitas": 0, "faltam": 0}
+    from .fila import trabalhar_agora
+    return trabalhar_agora()
+
+
+@app.get("/manutencao")
+def manutencao(authorization: str = Header(default=""), x_senha: str = Header(default="")):
+    """Chamada uma vez por dia pela Vercel: limpeza das versões antigas (e mantém o banco grátis acordado)."""
+    pelo_cron = bool(config.CRON_SECRET) and hmac.compare_digest(authorization.encode(),
+                                                                  f"Bearer {config.CRON_SECRET}".encode())
+    if not pelo_cron:
+        checar_senha(x_senha)
+    return {"apagadas": limpeza.limpar()}
 
 
 @app.get("/vocabulario", dependencies=auth)
@@ -90,10 +124,19 @@ def vocabulario():
 
 @app.get("/fotos/{caminho:path}", dependencies=auth)
 def foto(caminho: str):
-    arq = caminho_absoluto(caminho).resolve()
+    cache = {"Cache-Control": "private, max-age=86400"}
+    if config.NUVEM:  # a foto está no banco
+        if ".." in caminho.split("/"):
+            raise HTTPException(404)
+        dados = armazem.ler(caminho)
+        if dados is None:
+            raise HTTPException(404)
+        tipo = "image/png" if caminho.endswith(".png") else "image/jpeg"
+        return Response(dados, media_type=tipo, headers=cache)
+    arq = (config.PASTA_FOTOS / caminho).resolve()
     if config.PASTA_FOTOS not in arq.parents or not arq.is_file():
         raise HTTPException(404)
-    return FileResponse(arq, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(arq, media_type="image/jpeg", headers=cache)
 
 
 # ---------------- peças ----------------
@@ -757,6 +800,7 @@ def criar_manequim(descricao: str = Form(""), foto: UploadFile | None = File(Non
     rel = f"manequim/modelo_{uuid.uuid4().hex[:8]}.jpg"
     try:
         prompt = ia.gerar_manequim(caminho_absoluto(ref) if ref else None, descricao, caminho_absoluto(rel))
+        publicar(rel)
     except ia.ErroIA as e:
         raise HTTPException(502, f"a IA não conseguiu criar o manequim: {e}") from e
     with db.conectar() as c:
