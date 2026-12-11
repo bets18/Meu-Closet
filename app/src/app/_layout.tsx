@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import '@/lib/alerta-web';
 import { credenciais } from '@/lib/api';
 import { cor } from '@/lib/tema';
 
