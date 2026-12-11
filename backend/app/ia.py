@@ -209,3 +209,128 @@ def gerar_foto_ia(foto: Path, ficha: dict, destino: Path) -> str:
             padronizar_fundo(img).save(destino, "JPEG", quality=90)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")
+
+
+# ---------------- looks ----------------
+ORDEM_CAMADA = {"acessorio": 0, "camada_externa": 1, "parte_de_cima": 2, "peca_unica": 2, "roupa_de_banho": 2,
+                "parte_de_baixo": 3, "calcado": 4, "bolsa": 5}
+CAMPOS_ARMARIO = ("id", "papel", "tipo", "descricao_curta", "descricao_livre", "cor_principal", "cores_secundarias",
+                  "estampa", "tecido", "caimento", "comprimento", "sensacao_termica", "formalidade", "estilos",
+                  "ocasioes", "climas", "pode_na_chuva", "usos")
+
+
+def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
+                 perfil: str | None, preferencias: list[str]) -> str:
+    pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
+    linhas = []
+    if pedido:
+        linhas.append(f"Pedido dela (o mais importante): {pedido}")
+    if ocasiao:
+        linhas.append(f"Ocasião: {ocasiao}")
+    if clima:
+        linhas.append(f"Clima: {clima}")
+    if perfil:
+        linhas.append(f"Sobre ela: {perfil}")
+    if preferencias:
+        linhas.append("Preferências dela (respeite sempre):\n" + "\n".join(f"- {p}" for p in preferencias))
+    return f"""Você é a estilista pessoal dela e monta looks SÓ com as peças do armário abaixo.
+
+{chr(10).join(linhas) or "Sem pedido específico: sugira looks bonitos para o dia a dia."}
+
+ARMÁRIO (JSON; use apenas estes ids):
+{json.dumps(pecas, ensure_ascii=False)}
+
+Monte exatamente 2 looks DIFERENTES entre si (estilos ou peças principais diferentes), cada um completo:
+- parte_de_cima + parte_de_baixo, OU uma peca_unica;
+- calçado se houver algum que combine;
+- camada_externa, bolsa e acessórios só se fizerem sentido para o pedido/clima;
+- nunca duas peças do mesmo papel, exceto acessórios;
+- combine cores, formalidade, clima e ocasião; prefira peças pouco usadas (campo usos) quando empatar.
+
+Responda só JSON: {{"looks": [{{"pecas": [ids], "nome": "nome curto e simpático", "dica": "1 ou 2 frases: por que funciona e como usar (ex.: dobrar a barra, blusa por dentro)"}}, ...]}}"""
+
+
+def _look_de_mentira(armario: list[dict], deslocamento: int) -> list[int]:
+    escolhidas, usados = [], set()
+    for p in armario[deslocamento:] + armario[:deslocamento]:
+        if p["papel"] in ("parte_de_cima", "parte_de_baixo", "calcado") and p["papel"] not in usados:
+            usados.add(p["papel"])
+            escolhidas.append(p["id"])
+    return escolhidas
+
+
+def validar_looks(bruto: dict, armario: list[dict]) -> list[dict]:
+    por_id = {p["id"]: p for p in armario}
+    looks = []
+    for l in (bruto.get("looks") or [])[:2]:
+        ids, papeis = [], set()
+        for i in l.get("pecas") or []:
+            p = por_id.get(i if isinstance(i, int) else int(i) if str(i).isdigit() else -1)
+            if p is None or p["id"] in ids or (p["papel"] != "acessorio" and p["papel"] in papeis):
+                continue  # peça inventada, repetida ou dois do mesmo papel
+            ids.append(p["id"])
+            papeis.add(p["papel"])
+        if ids:
+            looks.append({"pecas": ids, "nome": str(l.get("nome") or "Look")[:60],
+                          "dica": str(l.get("dica") or "")[:400]})
+    if not looks:
+        raise ErroIA("a IA não montou nenhum look com as suas peças")
+    return looks
+
+
+def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str | None = None,
+                  clima: str | None = None, perfil: str | None = None, preferencias: list[str] = ()) -> list[dict]:
+    if config.IA_DE_MENTIRA:
+        time.sleep(ATRASO_MENTIRA)
+        return validar_looks({"looks": [
+            {"pecas": _look_de_mentira(armario, 0), "nome": "Look de teste 1", "dica": "IA de mentira."},
+            {"pecas": _look_de_mentira(armario, 1), "nome": "Look de teste 2", "dica": "IA de mentira."},
+        ]}, armario)
+    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias))
+    r = _chamar(config.MODELO_FICHA, [{"text": prompt}],
+                {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "medium"}}, 180)
+    try:
+        return validar_looks(json.loads(r["candidates"][0]["content"]["parts"][-1]["text"]), armario)
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        raise ErroIA(f"resposta sem JSON válido: {e}") from e
+
+
+def prompt_imagem_look(pecas: list[dict]) -> str:
+    itens = "\n".join(f"{n}. {p.get('descricao_curta') or p.get('tipo')} ({p.get('papel')})"
+                      for n, p in enumerate(pecas, 1))
+    return f"""Foto de catálogo de moda: um look completo vestido num manequim de loja de corpo inteiro, branco fosco, sem rosto e sem cabelo, em pé, de frente.
+
+As imagens anexas são as peças, na mesma ordem desta lista. Vista o manequim com TODAS elas e mais nada:
+{itens}
+
+REGRAS FIXAS:
+1. Cada peça igual à foto dela: mesma cor, estampa, tecido, comprimento, caimento e detalhes. Não invente nem troque nada.
+2. Peças vestidas de forma natural e realista (parte de cima por cima da de baixo, calçado nos pés, bolsa no ombro ou na mão).
+3. Corpo inteiro aparecendo, da cabeça aos pés, centralizado.
+4. Fundo liso cinza muito claro #F2F2F2 de ponta a ponta, sem chão, parede ou cenário; luz de estúdio difusa e frontal; só sombra suave embaixo dos pés. Formato 3:4.
+5. Nada de pessoa real, texto ou etiqueta."""
+
+
+def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path) -> str:
+    """Gera o look vestido no manequim e salva em `destino`. Devolve o prompt usado."""
+    prompt = prompt_imagem_look(pecas)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    if config.IA_DE_MENTIRA:
+        time.sleep(ATRASO_MENTIRA)
+        fundo = Image.new("RGB", (900, 1200), "#F2F2F2")
+        altura = 1200 // max(1, len(fotos))
+        for n, f in enumerate(fotos):
+            img = Image.open(f).convert("RGB")
+            img.thumbnail((700, altura - 10))
+            fundo.paste(img, ((900 - img.width) // 2, n * altura + 5))
+        fundo.save(destino, "JPEG", quality=88)
+        return prompt
+    r = _chamar(config.MODELO_IMAGEM, [_imagem(f) for f in fotos] + [{"text": prompt}],
+                {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
+    for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
+        dados = p.get("inlineData") or p.get("inline_data")
+        if dados:
+            img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
+            padronizar_fundo(img).save(destino, "JPEG", quality=90)
+            return prompt
+    raise ErroIA("o Gemini não devolveu imagem")

@@ -13,6 +13,20 @@ def iniciar() -> None:
     config.PASTA_FOTOS.mkdir(parents=True, exist_ok=True)
     with conectar() as c:
         c.executescript((Path(__file__).parent / "schema.sql").read_text(encoding="utf-8"))
+        for sql in MIGRACOES:  # colunas novas em bancos que já existiam
+            try:
+                c.execute(sql)
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e):
+                    raise
+
+
+MIGRACOES = [
+    "ALTER TABLE looks ADD COLUMN nome TEXT",
+    "ALTER TABLE looks ADD COLUMN ocasiao TEXT",
+    "ALTER TABLE looks ADD COLUMN imagem_status TEXT",  # NULL (não pedida), pendente, pronta, erro
+    "ALTER TABLE looks ADD COLUMN imagem_erro TEXT",
+]
 
 
 @contextmanager

@@ -350,3 +350,119 @@ def registrar_uso(peca_id: int):
         buscar_peca(c, peca_id)
         c.execute("INSERT INTO usos (peca_id) VALUES (?)", (peca_id,))
         return buscar_peca(c, peca_id)
+
+
+# ---------------- looks ----------------
+from . import ia  # noqa: E402
+
+
+def buscar_look(c, look_id: int) -> dict:
+    r = c.execute("SELECT * FROM looks WHERE id=?", (look_id,)).fetchone()
+    if r is None:
+        raise HTTPException(404, "look não encontrado")
+    d = dict(r)
+    d["pecas"] = [db.linha_para_dict(p) for p in c.execute(
+        SELECT_PECA + " JOIN look_pecas lp ON lp.peca_id=p.id WHERE lp.look_id=? ORDER BY lp.camada, p.id", (look_id,))]
+    img = c.execute("SELECT arquivo FROM imagens_look WHERE look_id=? AND aprovada=1 ORDER BY id DESC LIMIT 1",
+                    (look_id,)).fetchone()
+    d["imagem"] = img[0] if img else None
+    return d
+
+
+def _gravar_pecas(c, look_id: int, ids: list[int]):
+    """Confere que são peças do armário, sem dois do mesmo papel (fora acessórios), e grava na ordem de vestir."""
+    if not ids:
+        raise HTTPException(422, "o look precisa de pelo menos uma peça")
+    pecas = {r["id"]: r["papel"] for r in c.execute(
+        f"SELECT id, papel FROM pecas WHERE status='ativa' AND id IN ({','.join('?' * len(ids))})", ids)}
+    if len(pecas) != len(set(ids)):
+        raise HTTPException(422, "alguma peça não está no armário")
+    papeis = [pecas[i] for i in pecas if pecas[i] != "acessorio"]
+    if len(papeis) != len(set(papeis)):
+        raise HTTPException(422, "duas peças do mesmo tipo de lugar (ex.: duas partes de baixo)")
+    c.execute("DELETE FROM look_pecas WHERE look_id=?", (look_id,))
+    for i in dict.fromkeys(ids):
+        c.execute("INSERT INTO look_pecas (look_id, peca_id, camada) VALUES (?,?,?)",
+                  (look_id, i, ia.ORDEM_CAMADA.get(pecas[i], 9)))
+
+
+class PedidoLook(BaseModel):
+    pedido: str | None = None
+    ocasiao: str | None = None
+    clima: str | None = None
+
+
+@app.post("/looks/sugerir", dependencies=auth, status_code=201)
+def sugerir_looks(p: PedidoLook):
+    """A IA monta 2 looks com as peças do armário. Ainda sem imagem: só gera ao aprovar."""
+    with db.conectar() as c:
+        armario = [db.linha_para_dict(r) for r in c.execute(
+            SELECT_PECA + " WHERE p.status='ativa' AND p.nunca_sugerir=0 ORDER BY p.id")]
+        perfil = c.execute("SELECT texto FROM perfil WHERE id=1").fetchone()
+        prefs = [f"{r['forca']}: {r['texto']}" + (f" ({r['contexto']})" if r["contexto"] else "")
+                 for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
+    if len(armario) < 2:
+        raise HTTPException(409, "confirme algumas peças no armário antes de pedir looks")
+    try:
+        looks = ia.sugerir_looks(armario, p.pedido, p.ocasiao, p.clima, perfil[0] if perfil else None, prefs)
+    except ia.ErroIA as e:
+        raise HTTPException(502, f"a IA não conseguiu montar os looks: {e}") from e
+    with db.conectar() as c:
+        ids = []
+        for l in looks:
+            cur = c.execute("INSERT INTO looks (origem, pedido_texto, ocasiao, clima, ia_estilista, nome, dica) "
+                            "VALUES ('pedido',?,?,?,?,?,?)",
+                            (p.pedido, p.ocasiao, p.clima, "mentira" if config.IA_DE_MENTIRA else "gemini",
+                             l["nome"], l["dica"]))
+            _gravar_pecas(c, cur.lastrowid, l["pecas"])
+            ids.append(cur.lastrowid)
+        return [buscar_look(c, i) for i in ids]
+
+
+@app.get("/looks", dependencies=auth)
+def listar_looks(status: str = "guardado"):
+    with db.conectar() as c:
+        ids = [r[0] for r in c.execute("SELECT id FROM looks WHERE status=? ORDER BY id DESC", (status,))]
+        return [buscar_look(c, i) for i in ids]
+
+
+@app.get("/looks/{look_id}", dependencies=auth)
+def ver_look(look_id: int):
+    with db.conectar() as c:
+        return buscar_look(c, look_id)
+
+
+class PecasLook(BaseModel):
+    pecas: list[int]
+
+
+@app.put("/looks/{look_id}/pecas", dependencies=auth)
+def trocar_pecas_look(look_id: int, b: PecasLook):
+    """A canetinha: troca, tira ou põe peças antes de aprovar."""
+    with db.conectar() as c:
+        if buscar_look(c, look_id)["imagem_status"] in ("pendente", "pronta"):
+            raise HTTPException(409, "esse look já tem imagem; peça um novo para mudar as peças")
+        _gravar_pecas(c, look_id, b.pecas)
+        return buscar_look(c, look_id)
+
+
+@app.post("/looks/{look_id}/aprovar", dependencies=auth)
+def aprovar_look(look_id: int):
+    """Guarda o look e manda gerar a imagem no manequim (só aqui gasta crédito de imagem)."""
+    with db.conectar() as c:
+        look = buscar_look(c, look_id)
+        if look["imagem_status"] in ("pendente", "pronta"):
+            return look
+        c.execute("UPDATE looks SET status='guardado', imagem_status='pendente', imagem_erro=NULL WHERE id=?",
+                  (look_id,))
+        look = buscar_look(c, look_id)
+    fila.avisar()
+    return look
+
+
+@app.post("/looks/{look_id}/descartar", dependencies=auth)
+def descartar_look(look_id: int):
+    with db.conectar() as c:
+        buscar_look(c, look_id)
+        c.execute("UPDATE looks SET status='descartado' WHERE id=?", (look_id,))
+        return buscar_look(c, look_id)

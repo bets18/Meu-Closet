@@ -1,11 +1,55 @@
-import { Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Botao } from '@/components/ui';
+import { api, fonteFoto, type Look } from '@/lib/api';
 import { cor } from '@/lib/tema';
 
-export default function Tela() {
+// Looks aprovados, com a imagem no manequim.
+export default function Looks() {
+  const [looks, setLooks] = useState<Look[] | null>(null);
+  const [erro, setErro] = useState('');
+
+  const carregar = useCallback(() => {
+    api.looks().then((l) => { setLooks(l); setErro(''); })
+      .catch((e) => setErro(e.message === 'Network request failed' ? 'Sem conexão com o servidor' : e.message));
+  }, []);
+  useFocusEffect(carregar);
+
+  if (!looks) return <Text style={st.vazio}>{erro || 'Carregando…'}</Text>;
+
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
-      <Text style={{ color: cor.textoSuave, textAlign: 'center' }}>Aqui vão ficar seus looks guardados. Por enquanto, comece cadastrando suas peças no +.</Text>
-    </View>
+    <FlatList
+      data={looks}
+      numColumns={2}
+      keyExtractor={(l) => String(l.id)}
+      style={{ backgroundColor: cor.fundo }}
+      contentContainerStyle={{ padding: 8, flexGrow: 1 }}
+      ListHeaderComponent={<Botao titulo="+ Pedir um look" estilo={{ margin: 4, marginBottom: 8 }} onPress={() => router.push('/look/novo')} />}
+      ListEmptyComponent={<Text style={st.vazio}>Os looks que você aprovar ficam aqui.</Text>}
+      renderItem={({ item }) => (
+        <Pressable style={st.celula} onPress={() => router.push(`/look/${item.id}`)}>
+          <View style={st.foto}>
+            {item.imagem ? (
+              <Image source={fonteFoto(item.imagem)} style={{ flex: 1 }} contentFit="cover" />
+            ) : item.imagem_status === 'pendente' ? (
+              <ActivityIndicator color={cor.destaque} style={{ flex: 1 }} />
+            ) : (
+              <Text style={st.vazio}>sem imagem</Text>
+            )}
+          </View>
+          <Text style={st.nome} numberOfLines={1}>{item.nome ?? 'Look'}</Text>
+        </Pressable>
+      )}
+    />
   );
 }
+
+const st = StyleSheet.create({
+  celula: { width: '50%', padding: 4 },
+  foto: { aspectRatio: 3 / 4, borderRadius: 14, overflow: 'hidden', backgroundColor: cor.fundoSuave },
+  nome: { fontSize: 14, color: cor.texto, textAlign: 'center', marginTop: 4 },
+  vazio: { padding: 24, color: cor.textoSuave, textAlign: 'center' },
+});

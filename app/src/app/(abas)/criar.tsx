@@ -3,10 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { cor } from '@/lib/tema';
 
-// O menu do "+" (estilo Picsart). Por enquanto só "Cadastrar peças" funciona.
+// O menu do "+" (estilo Picsart).
 const OPCOES = [
   { titulo: 'Cadastrar peças', sub: 'Uma ou várias fotos de uma vez', rota: '/cadastrar' as const },
-  { titulo: 'Look para um compromisso', sub: 'Em breve' },
+  { titulo: 'Pedir um look', sub: 'A IA monta 2 opções com as suas peças', rota: '/look/novo' as const },
   { titulo: 'Look com peças que eu escolher', sub: 'Em breve' },
   { titulo: 'Só ver montado', sub: 'Em breve' },
 ];
