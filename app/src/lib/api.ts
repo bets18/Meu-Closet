@@ -43,6 +43,7 @@ export type Peca = {
   foto_ia_status: 'pendente' | 'pronta' | 'erro' | null;
   usos: number;
   ultimo_uso: string | null;
+  usado_hoje: number;
   fotos?: { id: number; lado: string; arquivo_original: string; principal: number }[];
   /** quantas peças parecidas ainda esperam você dizer o que são */
   semelhantes_a_conferir: number;
@@ -68,10 +69,23 @@ export type Look = {
   imagem_status: 'pendente' | 'pronta' | 'erro' | null;
   imagem_erro: string | null;
   imagem: string | null;
+  usos: number;
+  ultimo_uso: string | null;
+  usado_hoje: boolean;
   /** todas as imagens já feitas do look (a `atual` é a que aparece) */
   versoes: { id: number; arquivo: string; ajuste_texto: string | null; atual: number; criada_em: string }[];
   /** na ordem de vestir: acessório, casaco, cima, baixo, pés, bolsa */
   pecas: Peca[];
+};
+
+export type Clima = {
+  clima: 'calor' | 'ameno' | 'frio';
+  maxima: number;
+  minima: number;
+  chuva: number;
+  descricao: string;
+  texto: string;
+  vai_chover: boolean;
 };
 
 export type Preferencia = { id: number; texto: string; forca: 'nunca' | 'evitar' | 'prefiro'; contexto: string | null };
@@ -193,7 +207,7 @@ export const api = {
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
-  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string }) =>
+  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string; origem?: 'pedido' | 'do_dia' }) =>
     chamar<Look[]>('/looks/sugerir', { method: 'POST', body: JSON.stringify(pedido) }),
   looks: () => chamar<Look[]>('/looks'),
   look: (id: number) => chamar<Look>(`/looks/${id}`),
@@ -235,6 +249,14 @@ export const api = {
     chamar<Peca>(`/pecas/${id}/semelhantes/${outra}`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   arquivar: (id: number) => chamar<Peca>(`/pecas/${id}`, { method: 'DELETE' }),
   usei: (id: number) => chamar<Peca>(`/pecas/${id}/usos`, { method: 'POST' }),
+  desfazerUsei: (id: number) => chamar<Peca>(`/pecas/${id}/usos/hoje`, { method: 'DELETE' }),
+  useiLook: (id: number) => chamar<Look>(`/looks/${id}/usei-hoje`, { method: 'POST' }),
+  desfazerUseiLook: (id: number) => chamar<Look>(`/looks/${id}/usei-hoje`, { method: 'DELETE' }),
+  /** look do dia já montado hoje + o look que ela marcou como usado */
+  hoje: () => chamar<{ sugestoes: Look[]; usado: Look | null }>('/looks/hoje'),
+  /** previsão de hoje para a posição (arredondada a ~1 km) */
+  clima: (lat: number, lon: number) =>
+    chamar<Clima>(`/clima?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`),
   lote: (id: string) => chamar<Lote>(`/lotes/${id}`),
 
   /** Manda um pedaço do lote. Cada grupo é uma peça (1ª foto = frente, as outras = costas/detalhe). */

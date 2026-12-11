@@ -162,3 +162,43 @@ def test_prompt_de_ajuste_muda_so_o_pedido():
     p = ia.prompt_ajuste_look([{"tipo": "calca", "papel": "parte_de_baixo", "cor_principal": "azul"}], "tire a bolsa")
     assert "PEDIDO DELA: tire a bolsa" in p and "Mude SÓ isso" in p
     assert "CHROMA KEY" in p and ia.REGRAS_DELA[0] in p  # regras fixas de sempre continuam
+
+
+def test_usei_hoje_no_look_e_na_peca(cliente):
+    a = _armario(cliente)
+    look = cliente.post("/looks/sugerir", json={"origem": "do_dia"}).json()[0]
+    hoje = cliente.get("/looks/hoje").json()
+    assert len(hoje["sugestoes"]) == 2 and hoje["usado"] is None
+    l = cliente.post(f"/looks/{look['id']}/usei-hoje").json()
+    assert l["usado_hoje"] and l["usos"] == 1
+    p = cliente.get(f"/pecas/{look['pecas'][0]['id']}").json()
+    assert p["usado_hoje"] and p["usos"] == 1
+    # tocar de novo no mesmo dia não conta duas vezes
+    assert cliente.post(f"/pecas/{p['id']}/usos").json()["usos"] == 1
+    assert cliente.get("/looks/hoje").json()["usado"]["id"] == look["id"]
+    # desfazer
+    assert not cliente.delete(f"/looks/{look['id']}/usei-hoje").json()["usado_hoje"]
+    assert cliente.get(f"/pecas/{p['id']}").json()["usos"] == 0
+    assert cliente.post(f"/pecas/{a['short']}/usos").json()["usado_hoje"]
+    assert not cliente.delete(f"/pecas/{a['short']}/usos/hoje").json()["usado_hoje"]
+
+
+def test_novo_look_do_dia_troca_as_sugestoes_de_hoje(cliente):
+    _armario(cliente)
+    cliente.post("/looks/sugerir", json={"origem": "do_dia"})
+    novos = cliente.post("/looks/sugerir", json={"origem": "do_dia"}).json()
+    assert [l["id"] for l in cliente.get("/looks/hoje").json()["sugestoes"]] == [l["id"] for l in novos]
+
+
+def test_estilista_recebe_o_que_ela_usou():
+    p = ia.prompt_looks([{"id": 1, "papel": "parte_de_cima"}], None, None, None, None, [], [],
+                        ["2026-12-10: peças 1,4"])
+    assert "NOS ÚLTIMOS DIAS" in p and "2026-12-10: peças 1,4" in p
+    assert "NOS ÚLTIMOS DIAS" not in ia.prompt_looks([], None, None, None, None, [])
+
+
+def test_clima_vira_vocabulario():
+    assert ia.resumir_clima(31, 22, 70, 63)["clima"] == "calor"
+    assert ia.resumir_clima(31, 22, 70, 63)["vai_chover"]
+    assert ia.resumir_clima(22, 15, 0, 0)["clima"] == "ameno"
+    assert ia.resumir_clima(16, 9, 0, 3)["clima"] == "frio"

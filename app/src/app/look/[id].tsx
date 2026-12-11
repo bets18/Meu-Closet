@@ -138,6 +138,16 @@ export default function VerLook() {
         </>
       )}
 
+      {look.usado_hoje ? (
+        <Botao titulo="Usei hoje ✓ (tocar para desfazer)" tipo="texto"
+          onPress={() => api.desfazerUseiLook(look.id).then(setLook).catch((e) => Alert.alert('Não deu', e.message))} />
+      ) : (
+        <Botao titulo="Usei hoje" tipo="contorno"
+          onPress={() => api.useiLook(look.id).then(setLook).catch((e) => Alert.alert('Não deu', e.message))} />
+      )}
+      {look.usos > 0 && (
+        <Text style={st.sub}>Usado {look.usos} {look.usos === 1 ? 'vez' : 'vezes'}{look.ultimo_uso ? ` · última em ${look.ultimo_uso.split('-').reverse().join('/')}` : ''}</Text>
+      )}
       <Botao titulo="Meu manequim" tipo="texto" onPress={() => router.push('/manequim')} />
       {!!look.dica && <Text style={st.dica}>{look.dica}</Text>}
       <Text style={st.rotulo}>Peças</Text>

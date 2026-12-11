@@ -216,7 +216,7 @@ ORDEM_CAMADA = {"acessorio": 0, "camada_externa": 1, "parte_de_cima": 2, "peca_u
                 "parte_de_baixo": 3, "calcado": 4, "bolsa": 5}
 CAMPOS_ARMARIO = ("id", "papel", "tipo", "descricao_curta", "descricao_livre", "cor_principal", "cores_secundarias",
                   "estampa", "tecido", "caimento", "comprimento", "sensacao_termica", "formalidade", "estilos",
-                  "ocasioes", "climas", "pode_na_chuva", "usos")
+                  "ocasioes", "climas", "pode_na_chuva", "usos", "ultimo_uso")
 
 
 # Perfil de estilo que ela deu nos testes (09/12) e as correções dela. Vale enquanto ela não escrever o dela no app.
@@ -232,7 +232,8 @@ PERFIL_PADRAO = (
 
 
 def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
-                 perfil: str | None, preferencias: list[str], fixas: list[int] = ()) -> str:
+                 perfil: str | None, preferencias: list[str], fixas: list[int] = (),
+                 recentes: list[str] = ()) -> str:
     pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
     linhas = []
     if pedido:
@@ -248,6 +249,11 @@ def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, c
     if fixas:
         linhas.append(f"Nesta ocasião ela SEMPRE usa as peças {list(fixas)}: coloque todas elas nos 2 looks "
                       "e monte o resto em volta delas.")
+    if recentes:
+        linhas.append("O QUE ELA USOU NOS ÚLTIMOS DIAS (não repita): não use de novo a parte de cima, a parte de baixo "
+                      "ou a peça única usadas nos últimos 3 dias, e nunca repita um look inteiro da semana. Calçado, "
+                      "bolsa e as peças de sempre podem repetir. Se não houver opção, repita a peça usada há mais "
+                      "tempo e diga na dica.\n" + "\n".join(f"- {r}" for r in recentes))
     return f"""Você é a estilista pessoal dela e monta looks SÓ com as peças do armário abaixo.
 
 {chr(10).join(linhas) or "Sem pedido específico: sugira looks bonitos para o dia a dia."}
@@ -301,14 +307,14 @@ def validar_looks(bruto: dict, armario: list[dict], fixas: list[int] = ()) -> li
 
 def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str | None = None,
                   clima: str | None = None, perfil: str | None = None, preferencias: list[str] = (),
-                  fixas: list[int] = ()) -> list[dict]:
+                  fixas: list[int] = (), recentes: list[str] = ()) -> list[dict]:
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
         return validar_looks({"looks": [
             {"pecas": _look_de_mentira(armario, 0), "nome": "Look de teste 1", "dica": "IA de mentira."},
             {"pecas": _look_de_mentira(armario, 1), "nome": "Look de teste 2", "dica": "IA de mentira."},
         ]}, armario, fixas)
-    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias), list(fixas))
+    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias), list(fixas), list(recentes))
     r = _chamar(config.MODELO_FICHA, [{"text": prompt}],
                 {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "medium"}}, 180)
     try:
@@ -486,3 +492,31 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
             trocar_fundo_chroma(img, chave_do_look(pecas), COR_FUNDO_LOOK).save(destino, "JPEG", quality=92)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")
+
+
+# ---------------- clima (Open-Meteo: grátis, sem chave) ----------------
+DESCRICAO_TEMPO = {0: "céu limpo", 1: "quase sem nuvens", 2: "parcialmente nublado", 3: "nublado", 45: "neblina",
+                   48: "neblina", 51: "garoa", 53: "garoa", 55: "garoa", 61: "chuva fraca", 63: "chuva", 65: "chuva forte",
+                   80: "pancadas de chuva", 81: "pancadas de chuva", 82: "temporal", 95: "trovoadas", 96: "trovoadas",
+                   99: "trovoadas"}
+
+
+def resumir_clima(maxima: float, minima: float, chuva: int, codigo: int) -> dict:
+    """Transforma a previsão no vocabulário do app (calor/ameno/frio) e num texto para a estilista."""
+    clima = "calor" if maxima >= 27 else "frio" if maxima < 19 else "ameno"
+    descricao = DESCRICAO_TEMPO.get(codigo, "tempo variado")
+    texto = f"máx {round(maxima)}°C, mín {round(minima)}°C, {descricao}, {chuva}% de chance de chuva"
+    return {"clima": clima, "maxima": round(maxima), "minima": round(minima), "chuva": chuva,
+            "descricao": descricao, "texto": texto, "vai_chover": chuva >= 50}
+
+
+def clima_de_hoje(lat: float, lon: float) -> dict:
+    if config.IA_DE_MENTIRA:
+        return resumir_clima(29, 20, 10, 1)
+    r = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=15, params={
+        "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 1,
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"})
+    r.raise_for_status()
+    d = r.json()["daily"]
+    return resumir_clima(d["temperature_2m_max"][0], d["temperature_2m_min"][0],
+                         int(d["precipitation_probability_max"][0] or 0), int(d["weather_code"][0] or 0))

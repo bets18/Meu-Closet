@@ -185,7 +185,12 @@ export default function DetalhePeca() {
               carregando={ocupado} onPress={() => executar(() => api.confirmar(peca.id), () => router.back())} />
           )}
           {peca.status === 'ativa' && (
-            <Botao titulo="Usei hoje" tipo="contorno" carregando={ocupado} onPress={() => executar(() => api.usei(peca.id))} />
+            peca.usado_hoje ? (
+              <Botao titulo="Usei hoje ✓ (tocar para desfazer)" tipo="texto" carregando={ocupado}
+                onPress={() => executar(() => api.desfazerUsei(peca.id))} />
+            ) : (
+              <Botao titulo="Usei hoje" tipo="contorno" carregando={ocupado} onPress={() => executar(() => api.usei(peca.id))} />
+            )
           )}
           {mudou && peca.status !== 'em_revisao' && (
             <Botao titulo="Salvar mudanças" carregando={ocupado} onPress={() => executar(async () => null)} />

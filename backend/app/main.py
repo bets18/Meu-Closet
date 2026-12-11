@@ -72,6 +72,7 @@ SELECT p.*,
   fi.status AS foto_ia_status, fi.arquivo AS foto_ia,
   (SELECT COUNT(*) FROM usos u WHERE u.peca_id=p.id) AS usos,
   (SELECT MAX(data) FROM usos u WHERE u.peca_id=p.id) AS ultimo_uso,
+  EXISTS(SELECT 1 FROM usos u WHERE u.peca_id=p.id AND u.data=date('now','localtime')) AS usado_hoje,
   (SELECT COUNT(*) FROM semelhancas s JOIN pecas o ON o.id = CASE WHEN s.peca_a=p.id THEN s.peca_b ELSE s.peca_a END
      WHERE (s.peca_a=p.id OR s.peca_b=p.id) AND s.decisao IS NULL AND o.status IN ('em_revisao','ativa'))
      AS semelhantes_a_conferir
@@ -344,11 +345,34 @@ def arquivar(peca_id: int):
     return _mudar_status(peca_id, ("ativa", "em_revisao", "erro"), "arquivada")
 
 
+HOJE = "date('now','localtime')"
+
+
+def _usar(c, peca_id: int, look_id: int | None = None):
+    """Marca a peça como usada hoje (uma vez por dia; se veio de um look, guarda qual)."""
+    r = c.execute(f"SELECT id FROM usos WHERE peca_id=? AND data={HOJE}", (peca_id,)).fetchone()
+    if r:
+        if look_id:
+            c.execute("UPDATE usos SET look_id=? WHERE id=?", (look_id, r[0]))
+    else:
+        c.execute(f"INSERT INTO usos (peca_id, look_id, data) VALUES (?,?,{HOJE})", (peca_id, look_id))
+
+
 @app.post("/pecas/{peca_id}/usos", dependencies=auth, status_code=201)
 def registrar_uso(peca_id: int):
+    """Usei hoje. Tocar de novo no mesmo dia não conta duas vezes."""
     with db.conectar() as c:
         buscar_peca(c, peca_id)
-        c.execute("INSERT INTO usos (peca_id) VALUES (?)", (peca_id,))
+        _usar(c, peca_id)
+        return buscar_peca(c, peca_id)
+
+
+@app.delete("/pecas/{peca_id}/usos/hoje", dependencies=auth)
+def desfazer_uso(peca_id: int):
+    """Desfaz o "Usei hoje" (marcou sem querer)."""
+    with db.conectar() as c:
+        buscar_peca(c, peca_id)
+        c.execute(f"DELETE FROM usos WHERE peca_id=? AND data={HOJE}", (peca_id,))
         return buscar_peca(c, peca_id)
 
 
@@ -366,6 +390,9 @@ def buscar_look(c, look_id: int) -> dict:
     img = c.execute("SELECT arquivo FROM imagens_look WHERE look_id=? AND aprovada=1 ORDER BY id DESC LIMIT 1",
                     (look_id,)).fetchone()
     d["imagem"] = img[0] if img else None
+    u = c.execute(f"SELECT COUNT(DISTINCT data), MAX(data), MAX(data={HOJE}) FROM usos WHERE look_id=?",
+                  (look_id,)).fetchone()
+    d["usos"], d["ultimo_uso"], d["usado_hoje"] = u[0], u[1], bool(u[2])
     d["versoes"] = [dict(v) for v in c.execute(
         "SELECT id, arquivo, ajuste_texto, aprovada AS atual, criada_em FROM imagens_look WHERE look_id=? ORDER BY id",
         (look_id,))]
@@ -393,6 +420,17 @@ class PedidoLook(BaseModel):
     pedido: str | None = None
     ocasiao: str | None = None
     clima: str | None = None
+    origem: str = "pedido"  # "do_dia": look do dia da aba Início
+
+
+def _usadas_recentes(c, dias: int = 7) -> list[str]:
+    """O que ela usou nos últimos dias, para a estilista não repetir."""
+    linhas = []
+    for r in c.execute(
+            f"""SELECT u.data, group_concat(u.peca_id) FROM usos u
+                WHERE u.data >= date('now','localtime','-{dias} days') GROUP BY u.data ORDER BY u.data DESC"""):
+        linhas.append(f"{r[0]}: peças {r[1]}")
+    return linhas
 
 
 @app.post("/looks/sugerir", dependencies=auth, status_code=201)
@@ -405,20 +443,23 @@ def sugerir_looks(p: PedidoLook):
         prefs = [f"{r['forca']}: {r['texto']}" + (f" (quando: {r['contexto']})" if r["contexto"] else "")
                  for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
         fixas = _fixas(c, p.ocasiao) if p.ocasiao else []
+        recentes = _usadas_recentes(c)
     if len(armario) < 2:
         raise HTTPException(409, "confirme algumas peças no armário antes de pedir looks")
     try:
         looks = ia.sugerir_looks(armario, p.pedido, p.ocasiao, p.clima, perfil[0] if perfil else None, prefs,
-                                 [i for i in fixas if any(a["id"] == i for a in armario)])
+                                 [i for i in fixas if any(a["id"] == i for a in armario)], recentes)
     except ia.ErroIA as e:
         raise HTTPException(502, f"a IA não conseguiu montar os looks: {e}") from e
     with db.conectar() as c:
         ids = []
+        if p.origem == "do_dia":  # o look do dia novo substitui as sugestões de hoje ainda não aprovadas
+            c.execute("UPDATE looks SET status='descartado' WHERE origem='do_dia' AND status='sugerido'")
         for l in looks:
             cur = c.execute("INSERT INTO looks (origem, pedido_texto, ocasiao, clima, ia_estilista, nome, dica) "
-                            "VALUES ('pedido',?,?,?,?,?,?)",
-                            (p.pedido, p.ocasiao, p.clima, "mentira" if config.IA_DE_MENTIRA else "gemini",
-                             l["nome"], l["dica"]))
+                            "VALUES (?,?,?,?,?,?,?)",
+                            ("do_dia" if p.origem == "do_dia" else "pedido", p.pedido, p.ocasiao, p.clima,
+                             "mentira" if config.IA_DE_MENTIRA else "gemini", l["nome"], l["dica"]))
             _gravar_pecas(c, cur.lastrowid, l["pecas"])
             ids.append(cur.lastrowid)
         return [buscar_look(c, i) for i in ids]
@@ -429,6 +470,45 @@ def listar_looks(status: str = "guardado"):
     with db.conectar() as c:
         ids = [r[0] for r in c.execute("SELECT id FROM looks WHERE status=? ORDER BY id DESC", (status,))]
         return [buscar_look(c, i) for i in ids]
+
+
+@app.get("/looks/hoje", dependencies=auth)
+def looks_de_hoje():
+    """Aba Início: o look do dia já montado hoje (sugestões ou o aprovado) e o look que ela marcou como usado."""
+    with db.conectar() as c:
+        ids = [r[0] for r in c.execute(
+            "SELECT id FROM looks WHERE origem='do_dia' AND status IN ('sugerido','guardado') "
+            "AND date(criado_em,'localtime')=date('now','localtime') ORDER BY id")]
+        usado = c.execute(f"SELECT look_id FROM usos WHERE data={HOJE} AND look_id IS NOT NULL LIMIT 1").fetchone()
+        return {"sugestoes": [buscar_look(c, i) for i in ids],
+                "usado": buscar_look(c, usado[0]) if usado else None}
+
+
+@app.post("/looks/{look_id}/usei-hoje", dependencies=auth)
+def usei_look_hoje(look_id: int):
+    """Usei este look hoje: conta um uso em cada peça (e aprova o look se ainda era sugestão)."""
+    with db.conectar() as c:
+        look = buscar_look(c, look_id)
+        for p in look["pecas"]:
+            _usar(c, p["id"], look_id)
+        return buscar_look(c, look_id)
+
+
+@app.delete("/looks/{look_id}/usei-hoje", dependencies=auth)
+def desfazer_look_hoje(look_id: int):
+    with db.conectar() as c:
+        buscar_look(c, look_id)
+        c.execute(f"DELETE FROM usos WHERE look_id=? AND data={HOJE}", (look_id,))
+        return buscar_look(c, look_id)
+
+
+@app.get("/clima", dependencies=auth)
+def clima_de_hoje(lat: float, lon: float):
+    """Previsão de hoje (Open-Meteo, grátis e sem chave). Recebe a posição arredondada (~1 km)."""
+    try:
+        return ia.clima_de_hoje(round(lat, 2), round(lon, 2))
+    except Exception as e:
+        raise HTTPException(502, f"não consegui ver a previsão: {e}") from e
 
 
 @app.get("/looks/{look_id}", dependencies=auth)

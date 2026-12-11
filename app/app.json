@@ -26,6 +26,12 @@
       "expo-secure-store",
       "expo-image",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O app usa a sua região para ver a previsão do tempo e sugerir o look do dia."
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "O app usa suas fotos para cadastrar as peças do seu armário.",
