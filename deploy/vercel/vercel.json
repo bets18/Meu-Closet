@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.py": { "maxDuration": 300, "includeFiles": "api/_lib/**" }
+  },
+  "rewrites": [
+    { "source": "/api/:caminho*", "destination": "/api/index" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
+  "crons": [{ "path": "/api/manutencao", "schedule": "0 9 * * *" }]
+}

@@ -9,10 +9,15 @@ As fotos originais que ela tirou nunca são apagadas.
 import logging
 import time
 
-from . import config, db
+from . import armazem, db
 
 DIAS = 30
 log = logging.getLogger("limpeza")
+
+
+def _apagar_com_chroma(rel: str) -> None:
+    armazem.apagar(rel)
+    armazem.apagar(rel.rsplit(".", 1)[0] + "_chroma.png")  # o original da IA com fundo chroma, se houver
 
 
 def limpar(dias: int = DIAS) -> int:
@@ -26,19 +31,15 @@ def limpar(dias: int = DIAS) -> int:
         for img_id, arquivo in velhas:
             c.execute("UPDATE imagens_look SET anterior_id=NULL WHERE anterior_id=?", (img_id,))
             c.execute("DELETE FROM imagens_look WHERE id=?", (img_id,))
-            caminho = config.PASTA_FOTOS / arquivo
-            if caminho.is_file():
-                caminho.unlink()
+            _apagar_com_chroma(arquivo)
             apagadas += 1
         em_uso = {r[0] for r in c.execute("SELECT arquivo FROM fotos_ia WHERE arquivo IS NOT NULL")}
         em_uso |= {r[0] for r in c.execute("SELECT arquivo FROM imagens_look")}
     # arquivos de versões antigas que nenhuma linha usa mais (ex.: foto IA refeita)
-    for padrao in ("pecas/*/ia_*.jpg", "looks/*/look_*.jpg"):
-        for caminho in config.PASTA_FOTOS.glob(padrao):
-            relativo = caminho.relative_to(config.PASTA_FOTOS).as_posix()
-            if relativo not in em_uso and caminho.stat().st_mtime < limite:
-                caminho.unlink()
-                apagadas += 1
+    for relativo, criado in armazem.listar(["pecas/*/ia_*.jpg", "looks/*/look_*.jpg"]):
+        if relativo not in em_uso and criado < limite:
+            _apagar_com_chroma(relativo)
+            apagadas += 1
     if apagadas:
         log.info("limpeza: %s versões antigas apagadas", apagadas)
     return apagadas

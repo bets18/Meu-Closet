@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 
 import { LookEmpilhado } from '@/components/look';
 import { Botao, Escolha } from '@/components/ui';
+import { AvisoCredito } from '@/components/aviso-credito';
 import { api, type Clima, type Gastos, type Look, type Vocabulario } from '@/lib/api';
 import { cor } from '@/lib/tema';
 
@@ -176,6 +177,7 @@ export default function Inicio() {
           )}
         </View>
       ))}
+      <AvisoCredito orcamento={gastos?.orcamento ?? null} />
       {gastos && (
         <Text style={st.gasto}>
           Gasto com IA este mês: ~US$ {gastos.mes.custo.toFixed(2).replace('.', ',')} ({gastos.mes.imagens}{' '}

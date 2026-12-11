@@ -2,6 +2,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { configurarFila, cutucarFila } from './fila-nuvem';
+
 // No iPhone usa o cofre do sistema; no navegador (só para testes) usa o localStorage.
 const guardar = {
   ler: (k: string) => (Platform.OS === 'web' ? Promise.resolve(localStorage.getItem(k)) : SecureStore.getItemAsync(k)),
@@ -122,9 +124,16 @@ const CHAVE_URL = 'api_url';
 const CHAVE_SENHA = 'api_senha';
 let cache: { url: string; senha: string } | null = null;
 
+/** Versão web publicada (Vercel): o servidor fica no mesmo endereço, em /api. */
+function servidorDoSite() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return '';
+  const { hostname, origin } = window.location;
+  return hostname === 'localhost' || hostname === '127.0.0.1' ? '' : `${origin}/api`;
+}
+
 export async function credenciais() {
   if (cache) return cache;
-  const url = (await guardar.ler(CHAVE_URL)) ?? process.env.EXPO_PUBLIC_API_URL ?? '';
+  const url = (await guardar.ler(CHAVE_URL)) ?? process.env.EXPO_PUBLIC_API_URL ?? servidorDoSite();
   const senha = (await guardar.ler(CHAVE_SENHA)) ?? '';
   if (url && senha) cache = { url, senha };
   return { url, senha };
@@ -157,8 +166,28 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
     } catch {}
     throw new Error(msg);
   }
+  if (init.method && init.method !== 'GET' && caminho !== '/fila/trabalhar') cutucarFila();
   if (r.status === 204) return undefined as T;
   return r.json() as Promise<T>;
+}
+
+configurarFila(chamar);
+
+/** No navegador: diminui a foto antes de mandar (a Vercel aceita até 4,5 MB por envio). */
+async function fotoParaEnvio(uri: string): Promise<Blob> {
+  const original = await (await fetch(uri)).blob();
+  try {
+    const bmp = await createImageBitmap(original, { imageOrientation: 'from-image' });
+    const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const tela = document.createElement('canvas');
+    tela.width = Math.round(bmp.width * escala);
+    tela.height = Math.round(bmp.height * escala);
+    tela.getContext('2d')!.drawImage(bmp, 0, 0, tela.width, tela.height);
+    const menor = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/jpeg', 0.85));
+    return menor ?? original;
+  } catch {
+    return original; // formato que o navegador não abre: o servidor tenta
+  }
 }
 
 /**
@@ -193,7 +222,21 @@ export function fonteFoto(caminho: string | null | undefined) {
 }
 
 type GastoPeriodo = { custo: number; chamadas: number; imagens: number };
-export type Gastos = { hoje: GastoPeriodo; mes: GastoPeriodo; total: GastoPeriodo; desde: string | null };
+export type Orcamento = {
+  gasto_mes: number;
+  limite_fotos_pecas: number;
+  limite_imagens_look: number;
+  fotos_pecas_pausadas: boolean;
+  imagens_look_pausadas: boolean;
+  retoma_em: string; // AAAA-MM-DD
+};
+export type Gastos = {
+  hoje: GastoPeriodo;
+  mes: GastoPeriodo;
+  total: GastoPeriodo;
+  desde: string | null;
+  orcamento: Orcamento;
+};
 
 export const api = {
   vocabulario: () => chamar<Vocabulario>('/vocabulario'),
@@ -212,6 +255,8 @@ export const api = {
     chamar<{ confirmadas: number }>(`/pecas/confirmar-todas${lote ? `?lote=${lote}` : ''}`, { method: 'POST' }),
   tentarDeNovo: (id: number) => chamar<Peca>(`/pecas/${id}/tentar-de-novo`, { method: 'POST' }),
   refazerFotoIA: (id: number) => chamar(`/pecas/${id}/foto-ia/gerar-de-novo`, { method: 'POST' }),
+  /** fura a pausa do crédito (US$ 7) para esta peça */
+  fotoIAAgora: (id: number) => chamar(`/pecas/${id}/foto-ia/agora`, { method: 'POST' }),
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
@@ -249,7 +294,7 @@ export const api = {
     const form = new FormData();
     form.append('descricao', descricao);
     if (foto) {
-      if (Platform.OS === 'web') form.append('foto', await (await fetch(foto.uri)).blob(), foto.nome);
+      if (Platform.OS === 'web') form.append('foto', await fotoParaEnvio(foto.uri), 'foto.jpg');
       else form.append('foto', { uri: foto.uri, name: foto.nome, type: foto.tipo } as unknown as Blob);
     }
     type M = { id: number; arquivo: string };
@@ -282,7 +327,7 @@ export const api = {
       indices.push(g.fotos.map(() => i++));
       for (const f of g.fotos) {
         if (Platform.OS === 'web') {
-          form.append('fotos', await (await fetch(f.uri)).blob(), f.nome); // navegador: precisa de Blob
+          form.append('fotos', await fotoParaEnvio(f.uri), f.nome.replace(/\.\w+$/, '') + '.jpg'); // navegador: Blob menor
         } else {
           // formato de arquivo do React Native: { uri, name, type }
           form.append('fotos', { uri: f.uri, name: f.nome, type: f.tipo } as unknown as Blob);

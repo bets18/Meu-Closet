@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import '@/lib/alerta-web';
 import { credenciais } from '@/lib/api';
+import { cutucarFila } from '@/lib/fila-nuvem';
 import { cor } from '@/lib/tema';
 
 export default function Raiz() {
@@ -14,6 +15,7 @@ export default function Raiz() {
     credenciais().then(({ url, senha }) => {
       setPronto(true);
       if (!url || !senha) router.replace('/entrar');
+      else cutucarFila(); // na nuvem: termina o que ficou na fila desde a última vez
     });
   }, []);
 

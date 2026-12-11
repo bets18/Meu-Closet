@@ -4,7 +4,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao, Chip, Escolha, FotoPeca } from '@/components/ui';
-import { api, type Peca, type Vocabulario } from '@/lib/api';
+import { api, type Orcamento, type Peca, type Vocabulario } from '@/lib/api';
 import { rotulo, STATUS_TEXTO } from '@/lib/rotulos';
 import { cor } from '@/lib/tema';
 
@@ -21,6 +21,7 @@ export default function DetalhePeca() {
   const [vocab, setVocab] = useState<Vocabulario | null>(null);
   const [modoIA, setModoIA] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  const [orcamento, setOrcamento] = useState<Orcamento | null>(null);
   // No iOS o cabeçalho é translúcido e fica por cima do conteúdo: empurra a tela para baixo dele.
   const alturaCabecalho = useHeaderHeight();
   const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
@@ -28,6 +29,7 @@ export default function DetalhePeca() {
   useEffect(() => {
     api.peca(Number(id)).then(setPeca);
     api.vocabulario().then(setVocab);
+    api.gastos().then((g) => setOrcamento(g.orcamento)).catch(() => {});
   }, [id]);
 
   if (!peca || !vocab) return <Text style={{ padding: 24, paddingTop: 24 + topo, color: cor.textoSuave }}>Carregando…</Text>;
@@ -101,6 +103,18 @@ export default function DetalhePeca() {
             <Chip texto="Refazer foto IA" onPress={() => perguntarRefazer(false)} />
           )}
         </View>
+        {/* crédito do mês no fim: a foto IA desta peça espera o mês que vem, a não ser que ela fure a fila */}
+        {peca.foto_ia_status === 'pendente' && orcamento?.fotos_pecas_pausadas && (
+          orcamento.imagens_look_pausadas ? (
+            <Text style={st.status}>Foto IA no mês que vem (crédito de imagens do mês acabou).</Text>
+          ) : (
+            <Botao titulo="Gerar foto IA agora mesmo assim (US$ 0,04)" tipo="contorno" desativado={ocupado}
+              onPress={() => executar(async () => {
+                await api.fotoIAAgora(peca.id);
+                return api.peca(peca.id);
+              })} />
+          )
+        )}
         {/* gira a foto que está na tela (IA ou original) — de graça, sem usar a IA */}
         <View style={st.linha}>
           <Chip texto="↺ Girar" onPress={() => !ocupado && executar(() => api.girar(peca.id, fotoNaTela, 'esquerda'))} />
