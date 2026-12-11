@@ -219,6 +219,18 @@ CAMPOS_ARMARIO = ("id", "papel", "tipo", "descricao_curta", "descricao_livre", "
                   "ocasioes", "climas", "pode_na_chuva", "usos")
 
 
+# Perfil de estilo que ela deu nos testes (09/12) e as correções dela. Vale enquanto ela não escrever o dela no app.
+PERFIL_PADRAO = (
+    "Tem 21 anos, 1,47 m, corpo curvilíneo com busto médio-grande. Gosta de roupa confortável e moderna, "
+    "com cara da idade dela: descolada ou fofa; nada com cara de adulta ou de mãe. Ama decote (inclusive o "
+    "babydoll de decote V fundo), mas evita decote grande no estágio e na faculdade. Usa muita blusa preta. "
+    "Esconde os braços: blusa que mostra o braço vai com casaco ou jaqueta para levar. Mostra a barriga só "
+    "numa faixa abaixo do umbigo, nunca a barriga toda. Blusa sempre por fora, nunca por dentro. Calças "
+    "compridas e largas, caindo por cima do tênis; salto só com vestido ou saia, nunca com calça. "
+    "Na faculdade usa sempre a mesma bolsa e o mesmo tênis."
+)
+
+
 def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
                  perfil: str | None, preferencias: list[str], fixas: list[int] = ()) -> str:
     pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
@@ -229,8 +241,7 @@ def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, c
         linhas.append(f"Ocasião: {ocasiao}")
     if clima:
         linhas.append(f"Clima: {clima}")
-    if perfil:
-        linhas.append(f"Sobre ela: {perfil}")
+    linhas.append(f"Sobre ela: {perfil or PERFIL_PADRAO}")
     if preferencias:
         linhas.append("REGRAS DELA (nunca quebre; valem mais que qualquer outra coisa):\n"
                       + "\n".join(f"- {p}" for p in preferencias))
