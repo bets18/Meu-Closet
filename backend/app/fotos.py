@@ -98,6 +98,50 @@ def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO, ro
     return Image.composite(fundo, img, mascara)
 
 
+def _borda(k: Image.Image) -> list[int]:
+    w, h = k.size
+    m = max(2, min(w, h) // 50)
+    valores = []
+    for caixa in ((0, 0, w, m), (0, h - m, w, h), (0, 0, m, h), (w - m, 0, w, h)):
+        valores += list(k.crop(caixa).tobytes())
+    return sorted(valores)
+
+
+def limites_chroma(k: Image.Image) -> tuple[int, int]:
+    """Faixa de "quanto é fundo" (do canal chroma). Padrão 25 a 70; se o fundo da borda veio mais fraco, desce."""
+    borda = _borda(k)
+    fraco = borda[len(borda) // 10]  # 10% mais fracos da borda (a sombra/vinheta)
+    alto = max(16, min(70, int(fraco * 0.8)))
+    baixo = max(8, min(25, int(alto * 0.4)))
+    return baixo, alto
+
+
+def chroma_ok(img: Image.Image, chave: str) -> bool:
+    """O fundo chroma veio forte o bastante para recortar? (borda quase toda com cor de chroma bem acima do resto)"""
+    r, g, b = img.convert("RGB").split()
+    if chave == "verde":
+        k = ImageChops.subtract(g, ImageChops.lighter(r, b))
+    else:
+        k = ImageChops.subtract(ImageChops.darker(r, b), g)
+    borda = _borda(k)
+    return borda[len(borda) // 10] >= 20
+
+
+def _so_a_figura(mascara: Image.Image) -> Image.Image:
+    """Máscara (0/255) só com a parte ligada ao centro da figura (o manequim vestido); o resto some."""
+    w, h = mascara.size
+    f = 4  # em tamanho reduzido: rápido, e liga pedacinhos que quase se encostam
+    pequena = mascara.resize((max(1, w // f), max(1, h // f))).point(lambda v: 255 if v > 60 else 0)
+    pw, ph = pequena.size
+    semente = next(((pw // 2 + dx, y) for y in range(ph * 2 // 5, ph * 4 // 5) for dx in (0, -pw // 10, pw // 10)
+                    if pequena.getpixel((pw // 2 + dx, y)) == 255), None)
+    if semente is None:
+        return Image.new("L", mascara.size, 255)
+    ImageDraw.floodfill(pequena, semente, 128)
+    manter = pequena.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.MaxFilter(5))
+    return manter.resize(mascara.size)
+
+
 def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int], sombra: str = "pes") -> Image.Image:
     """sombra: "pes" (look: elipse embaixo dos pés) ou "atras" (peça: sombra suave logo atrás dela)."""
     """Troca o fundo chroma key (verde ou magenta) pela cor dos looks, sem manchas, e põe uma sombra suave aos pés.
@@ -111,7 +155,10 @@ def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int],
     else:  # magenta: vermelho e azul altos, verde baixo
         dom, outros = ImageChops.darker(r, b), g
     k = ImageChops.subtract(dom, outros)  # quanto "é fundo"
-    alpha_fundo = k.point(lambda v: 0 if v < 25 else 255 if v > 70 else int((v - 25) * 255 / 45))
+    # a IA às vezes faz o fundo escuro/apagado (ex.: magenta acinzentado com vinheta): os limites se ajustam ao
+    # fundo que veio de fato, medido nas bordas; com limites fixos o fundo ficava meio transparente e marrom
+    baixo, alto = limites_chroma(k)
+    alpha_fundo = k.point(lambda v: 0 if v < baixo else 255 if v > alto else int((v - baixo) * 255 / (alto - baixo)))
     # tira o reflexo da cor do fundo nas bordas (despill): o canal dominante não passa dos outros
     if chave == "verde":
         g = ImageChops.darker(g, ImageChops.lighter(r, b))
@@ -119,7 +166,10 @@ def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int],
         excesso = ImageChops.subtract(ImageChops.darker(r, b), g)  # só onde vermelho E azul passam do verde
         r, b = ImageChops.subtract(r, excesso), ImageChops.subtract(b, excesso)
     figura = Image.merge("RGB", (r, g, b))
-    mascara_fig = ImageOps.invert(alpha_fundo).filter(ImageFilter.GaussianBlur(0.8))
+    mascara_fig = ImageOps.invert(alpha_fundo)
+    if sombra == "pes":  # look: uma figura só; manchas soltas no fundo (textura que a IA fez) viram fundo
+        mascara_fig = ImageChops.multiply(mascara_fig, _so_a_figura(mascara_fig))
+    mascara_fig = mascara_fig.filter(ImageFilter.GaussianBlur(0.8))
 
     fundo = Image.new("RGB", img.size, cor)
     caixa = mascara_fig.point(lambda v: 255 if v > 128 else 0).getbbox()
