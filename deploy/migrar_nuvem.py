@@ -42,12 +42,27 @@ for tabela in tabelas:
     print(f"{tabela}: {len(linhas)} linhas", flush=True)
 
 fotos_dir = backend / "dados" / "fotos"
-fotos = [p for p in fotos_dir.rglob("*") if p.is_file()]
-for n, p in enumerate(fotos, 1):
+fotos = sorted(p for p in fotos_dir.rglob("*") if p.is_file())
+inicio = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # para retomar de onde parou
+
+
+def enviar_foto(p):
     rel = p.relative_to(fotos_dir).as_posix()
-    r = cli.post(f"{base}/importar/arquivo", data={"caminho": rel, "criado_em": str(p.stat().st_mtime)},
-                 files={"arquivo": (p.name, p.read_bytes())})
-    r.raise_for_status()
-    if n % 25 == 0 or n == len(fotos):
-        print(f"fotos: {n}/{len(fotos)}", flush=True)
+    for tentativa in range(3):
+        try:
+            r = cli.post(f"{base}/importar/arquivo", data={"caminho": rel, "criado_em": str(p.stat().st_mtime)},
+                         files={"arquivo": (p.name, p.read_bytes())})
+            r.raise_for_status()
+            return
+        except httpx.HTTPError:
+            if tentativa == 2:
+                raise
+
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
+with ThreadPoolExecutor(max_workers=6) as pool:  # várias ao mesmo tempo: cada envio espera mais a rede que o disco
+    for n, _ in enumerate(pool.map(enviar_foto, fotos[inicio:]), inicio + 1):
+        if n % 25 == 0 or n == len(fotos):
+            print(f"fotos: {n}/{len(fotos)}", flush=True)
 print("pronto")

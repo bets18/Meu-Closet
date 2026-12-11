@@ -26,8 +26,8 @@ def _turso_falso(arquivo_db):
             return {"type": "integer", "value": str(v)}
         if isinstance(v, float):
             return {"type": "float", "value": v}
-        if isinstance(v, bytes):
-            return {"type": "blob", "base64": base64.b64encode(v).decode()}
+        if isinstance(v, bytes):  # como o Turso de verdade: base64 sem o "=" do fim
+            return {"type": "blob", "base64": base64.b64encode(v).decode().rstrip("=")}
         return {"type": "text", "value": v}
 
     def responder(pedido: httpx.Request):

@@ -78,7 +78,8 @@ def _de_valor(v):
     if t == "float":
         return float(v["value"])
     if t == "blob":
-        return base64.b64decode(v["base64"])
+        s = v["base64"]
+        return base64.b64decode(s + "=" * (-len(s) % 4))  # o Turso manda sem o "=" do fim
     return v["value"]
 
 
