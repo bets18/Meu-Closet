@@ -219,6 +219,18 @@ CAMPOS_ARMARIO = ("id", "papel", "tipo", "descricao_curta", "descricao_livre", "
                   "ocasioes", "climas", "pode_na_chuva", "usos")
 
 
+# Perfil de estilo que ela deu nos testes (09/12) e as correções dela. Vale enquanto ela não escrever o dela no app.
+PERFIL_PADRAO = (
+    "Tem 21 anos, 1,47 m, corpo curvilíneo com busto médio-grande. Gosta de roupa confortável e moderna, "
+    "com cara da idade dela: descolada ou fofa; nada com cara de adulta ou de mãe. Ama decote (inclusive o "
+    "babydoll de decote V fundo), mas evita decote grande no estágio e na faculdade. Usa muita blusa preta. "
+    "Esconde os braços: blusa que mostra o braço vai com casaco ou jaqueta para levar. Mostra a barriga só "
+    "numa faixa abaixo do umbigo, nunca a barriga toda. Blusa sempre por fora, nunca por dentro. Calças "
+    "compridas e largas, caindo por cima do tênis; salto só com vestido ou saia, nunca com calça. "
+    "Na faculdade usa sempre a mesma bolsa e o mesmo tênis."
+)
+
+
 def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
                  perfil: str | None, preferencias: list[str], fixas: list[int] = ()) -> str:
     pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
@@ -229,8 +241,7 @@ def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, c
         linhas.append(f"Ocasião: {ocasiao}")
     if clima:
         linhas.append(f"Clima: {clima}")
-    if perfil:
-        linhas.append(f"Sobre ela: {perfil}")
+    linhas.append(f"Sobre ela: {perfil or PERFIL_PADRAO}")
     if preferencias:
         linhas.append("REGRAS DELA (nunca quebre; valem mais que qualquer outra coisa):\n"
                       + "\n".join(f"- {p}" for p in preferencias))
@@ -340,42 +351,61 @@ def gerar_manequim(foto: Path | None, descricao: str | None, destino: Path) -> s
     raise ErroIA("o Gemini não devolveu imagem")
 
 
-def prompt_imagem_look(pecas: list[dict], com_manequim: bool = False) -> str:
-    def item(n, p):
-        extras = [f"comprimento: {p['comprimento']}" for _ in [0] if p.get("comprimento") not in (None, "nao_se_aplica")]
-        extras += [f"caimento: {p['caimento']}" for _ in [0] if p.get("caimento") not in (None, "nao_se_aplica")]
-        extras += list(p.get("regras_visuais") or [])
-        if p.get("descricao_livre"):
-            extras.append(f"observação da dona: {p['descricao_livre']}")
-        return f"{n}. {p.get('descricao_curta') or p.get('tipo')} ({p.get('papel')})" + (
-            "; " + "; ".join(extras) if extras else "")
-    itens = "\n".join(item(n, p) for n, p in enumerate(pecas, 1))
-    tem_calca = any(p.get("papel") == "parte_de_baixo" and p.get("comprimento") in ("tornozelo", "quase_no_chao")
-                    for p in pecas)
-    if com_manequim:
-        quem = ("Foto de catálogo de moda: a PRIMEIRA imagem anexa é a modelo-base dela. Mantenha exatamente o mesmo "
-                "corpo, proporções, tom de pele, cabelo, rosto e pose, e vista nela o look.\n\n"
-                "As outras imagens anexas são as peças, na mesma ordem desta lista. Vista TODAS elas e mais nada "
-                "(o body cinza e a meia-calça da modelo-base não aparecem):")
-    else:
-        quem = ("Foto de catálogo de moda: um look completo vestido num manequim de loja de corpo inteiro, branco "
-                "fosco, sem rosto e sem cabelo, em pé, de frente.\n\n"
-                "As imagens anexas são as peças, na mesma ordem desta lista. Vista o manequim com TODAS elas e mais nada:")
-    return f"""{quem}
+MANEQUIM = Path(__file__).parent / "assets" / "manequim_v2.jpg"  # o manequim que ela aprovou (09/12)
+
+# Jeito de vestir dela: vale para todo look (perfil e correções de 09/12).
+REGRAS_DELA = [
+    "Calças sempre compridas e por cima do tênis: a barra cobre a parte de cima do calçado.",
+    "Blusa sempre por fora da calça ou da saia, nunca por dentro.",
+    "Salto só com vestido ou saia, nunca com calça.",
+]
+
+
+def _regras_da_peca(p: dict) -> str:
+    nome = p.get("descricao_curta") or p.get("tipo")
+    det = []
+    if p.get("comprimento") and p["comprimento"] != "nao_se_aplica":
+        det.append(f"comprimento {p['comprimento'].replace('_', ' ')}")
+    if p.get("caimento") and p["caimento"] != "nao_se_aplica":
+        det.append(f"caimento {p['caimento']}")
+    det += p.get("regras_visuais") or []
+    if p.get("descricao_livre"):
+        det.append(f"a dona avisou: {p['descricao_livre']}")
+    return f"{nome}" + (f" ({'; '.join(det)})" if det else "")
+
+
+def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str:
+    """manequim_proprio: a modelo-base criada no app (Meu manequim) no lugar do manequim v2 aprovado."""
+    itens = "\n".join(f"{n}. {_regras_da_peca(p)}" for n, p in enumerate(pecas, 2))
+    corpo = (
+        "A PRIMEIRA imagem é o manequim: use exatamente esse corpo, tom de pele, cabelo e rosto (é a modelo-base dela). "
+        "Mesmas proporções. Não deixe mais magro nem mais alto. O body cinza e a meia-calça dela não aparecem."
+        if manequim_proprio else
+        "A PRIMEIRA imagem é o manequim: use exatamente esse corpo (petite, 1,47 m, curvilíneo, busto médio-grande, "
+        "quadril largo, coxas cheias). Mesmas proporções, sem rosto e sem cabelo. Não deixe mais magro nem mais alto.")
+    regras = [
+        corpo,
+        "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
+        "mesma cor, estampa, tecido, comprimento, amarração e detalhes. Não invente nem troque nada.",
+        *REGRAS_DELA,
+        "Corpo inteiro da cabeça aos pés, centralizado. Fundo liso cinza muito claro #F2F2F2, sem chão, parede ou cenário. Formato 3:4.",
+    ]
+    fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
+    return f"""Foto de moda do look abaixo, vestido no manequim da primeira imagem.
+
+REGRAS FIXAS (não quebre nenhuma):
+{fixas}
+
+PEÇAS (imagem 2 em diante):
 {itens}
 
-REGRAS FIXAS:
-1. Cada peça igual à foto dela: mesma cor, estampa, tecido, comprimento, caimento e detalhes. Não invente nem troque nada.
-2. Peças vestidas de forma natural e realista (parte de cima por cima da de baixo, calçado nos pés, bolsa no ombro ou na mão).
-3. Corpo inteiro aparecendo, da cabeça aos pés, centralizado, em pé e de frente.
-4. Fundo liso cinza muito claro #F2F2F2 de ponta a ponta, sem chão, parede ou cenário; luz de estúdio difusa e frontal; só sombra suave embaixo dos pés. Formato 3:4.
-5. Nada de pessoa real, texto ou etiqueta.{
-"""
-6. As calças são COMPRIDAS: a barra cai até o chão e cobre a parte de cima do calçado (só a ponta do tênis aparece). Nunca encurte a calça nem mostre o tornozelo.""" if tem_calca else ""}"""
+PARTE LIVRE (aqui você pode criar):
+Pose dinâmica e descolada, com movimento, como editorial de moda jovem (andando, peso numa perna, mão no bolso ou no cabelo). Detalhes de styling são bem-vindos, como a jaqueta caindo no ombro ou a manga dobrada, desde que não mudem as peças. Luz de estúdio suave."""
 
 
 def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, manequim: Path | None = None) -> str:
-    """Gera o look vestido no manequim (o dela, se existir) e salva em `destino`. Devolve o prompt usado."""
+    """Gera o look vestido no manequim e salva em `destino`. Devolve o prompt usado.
+    `manequim`: a modelo-base criada no app; sem ela, usa o manequim v2 aprovado (assets/manequim_v2.jpg)."""
     prompt = prompt_imagem_look(pecas, manequim is not None)
     destino.parent.mkdir(parents=True, exist_ok=True)
     if config.IA_DE_MENTIRA:
@@ -388,7 +418,7 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
             fundo.paste(img, ((900 - img.width) // 2, n * altura + 5))
         fundo.save(destino, "JPEG", quality=88)
         return prompt
-    r = _chamar(config.MODELO_IMAGEM, [_imagem(f) for f in ([manequim] if manequim else []) + fotos] + [{"text": prompt}],
+    r = _chamar(config.MODELO_IMAGEM, [_imagem(manequim or MANEQUIM)] + [_imagem(f) for f in fotos] + [{"text": prompt}],
                 {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")

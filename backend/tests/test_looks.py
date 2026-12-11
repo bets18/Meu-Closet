@@ -99,8 +99,8 @@ def test_imagem_do_look_respeita_calca_comprida():
               "regras_visuais": ["wide leg"]},
              {"papel": "calcado", "tipo": "tenis"}]
     pr = ia.prompt_imagem_look(pecas)
-    assert "COMPRIDAS" in pr and "quase_no_chao" in pr and "wide leg" in pr
-    assert "COMPRIDAS" not in ia.prompt_imagem_look([pecas[0], pecas[2]])
+    assert "cobre a parte de cima do calçado" in pr and "quase no chao" in pr and "wide leg" in pr
+    assert "caimento solto" in pr
 
 
 def test_manequim_entra_na_imagem_do_look(cliente):
@@ -119,3 +119,14 @@ def test_manequim_entra_na_imagem_do_look(cliente):
     cliente.post(f"/looks/{look['id']}/refazer-imagem")
     esperar(lambda: cliente.get(f"/looks/{look['id']}").json()["imagem"] != antes)
     assert "modelo-base" in ia.prompt_imagem_look([{"papel": "parte_de_cima"}], True)
+    assert "1,47 m" not in ia.prompt_imagem_look([{"papel": "parte_de_cima"}], True)
+
+
+def test_prompt_imagem_look_usa_o_manequim_e_as_regras_dela():
+    from app import ia
+    assert ia.MANEQUIM.exists()
+    p = ia.prompt_imagem_look([{"descricao_curta": "calça jeans clara", "papel": "parte_de_baixo",
+                                "comprimento": "longo", "descricao_livre": "larga e baixa"}])
+    assert "PRIMEIRA imagem é o manequim" in p
+    assert "cobre a parte de cima do calçado" in p
+    assert "larga e baixa" in p and "PARTE LIVRE" in p
