@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { LookEmpilhado } from '@/components/look';
 import { Botao } from '@/components/ui';
@@ -35,6 +35,14 @@ export default function VerLook() {
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [carregar]));
 
+  function refazer() {
+    Alert.alert('Refazer a imagem?', 'Gasta crédito do Gemini (uns US$ 0,04).', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Refazer', onPress: () => api.refazerImagemLook(Number(id)).then(carregar)
+        .catch((e) => Alert.alert('Não deu', e.message)) },
+    ]);
+  }
+
   if (!look) return <Text style={[st.sub, { padding: 24, marginTop: topo }]}>{erro || 'Carregando…'}</Text>;
 
   return (
@@ -60,6 +68,12 @@ export default function VerLook() {
         </View>
       )}
 
+      {look.imagem_status === 'pronta' && (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Botao titulo="Refazer imagem" tipo="contorno" estilo={{ flex: 1 }} onPress={refazer} />
+          <Botao titulo="Meu manequim" tipo="texto" onPress={() => router.push('/manequim')} />
+        </View>
+      )}
       {!!look.dica && <Text style={st.dica}>{look.dica}</Text>}
       <Text style={st.rotulo}>Peças</Text>
       <LookEmpilhado pecas={look.pecas} largura={110} />

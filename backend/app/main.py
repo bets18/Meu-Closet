@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from . import config, db, semelhancas
 from .fila import Fila
-from .fotos import caminho_absoluto, girar_foto, salvar_foto
+from .fotos import caminho_absoluto, girar_foto, salvar_em, salvar_foto
 from .ia import VOCAB
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -550,3 +550,48 @@ def trocar_fixas(codigo: str, b: PecasLook):
             buscar_peca(c, i)
             c.execute("INSERT INTO ocasiao_pecas_fixas (ocasiao_id, peca_id) VALUES (?,?)", (oid, i))
         return [buscar_peca(c, i) for i in _fixas(c, codigo)]
+
+
+@app.post("/looks/{look_id}/refazer-imagem", dependencies=auth)
+def refazer_imagem_look(look_id: int):
+    """Gera a imagem de novo (ex.: depois de criar o seu manequim). Gasta crédito de imagem."""
+    with db.conectar() as c:
+        if buscar_look(c, look_id)["status"] != "guardado":
+            raise HTTPException(409, "só looks aprovados têm imagem")
+        c.execute("UPDATE looks SET imagem_status='pendente', imagem_erro=NULL WHERE id=?", (look_id,))
+        look = buscar_look(c, look_id)
+    fila.avisar()
+    return look
+
+
+# ---------------- seu manequim ----------------
+def _manequim(c):
+    r = c.execute("SELECT id, arquivo, criado_em FROM manequim WHERE ativo=1 ORDER BY id DESC LIMIT 1").fetchone()
+    return dict(r) if r else None
+
+
+@app.get("/manequim", dependencies=auth)
+def ver_manequim():
+    with db.conectar() as c:
+        return _manequim(c)
+
+
+@app.post("/manequim", dependencies=auth, status_code=201)
+def criar_manequim(descricao: str = Form(""), foto: UploadFile | None = File(None)):
+    """Cria a modelo-base parecida com você (a partir de uma foto e/ou descrição). Usada em todos os looks."""
+    descricao = descricao.strip() or None
+    if foto is None and not descricao:
+        raise HTTPException(422, "mande uma foto sua de corpo inteiro ou descreva como você é")
+    ref = salvar_em(foto.file.read(), "manequim", "referencia") if foto else None
+    rel = f"manequim/modelo_{uuid.uuid4().hex[:8]}.jpg"
+    try:
+        prompt = ia.gerar_manequim(caminho_absoluto(ref) if ref else None, descricao, caminho_absoluto(rel))
+    except ia.ErroIA as e:
+        raise HTTPException(502, f"a IA não conseguiu criar o manequim: {e}") from e
+    with db.conectar() as c:
+        c.execute("UPDATE manequim SET ativo=0")
+        c.execute("INSERT INTO manequim (arquivo, prompt) VALUES (?,?)", (rel, prompt))
+        if descricao:
+            c.execute("INSERT INTO perfil (id, texto) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET texto=excluded.texto",
+                      (descricao,))
+        return _manequim(c)

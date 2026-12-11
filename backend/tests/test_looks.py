@@ -101,3 +101,21 @@ def test_imagem_do_look_respeita_calca_comprida():
     pr = ia.prompt_imagem_look(pecas)
     assert "COMPRIDAS" in pr and "quase_no_chao" in pr and "wide leg" in pr
     assert "COMPRIDAS" not in ia.prompt_imagem_look([pecas[0], pecas[2]])
+
+
+def test_manequim_entra_na_imagem_do_look(cliente):
+    assert cliente.get("/manequim").json() is None
+    assert cliente.post("/manequim", data={"descricao": ""}).status_code == 422
+    r = cliente.post("/manequim", data={"descricao": "1,62m, curvilínea, pele morena, cabelo cacheado"},
+                     files={"foto": ("eu.jpg", foto("pink"), "image/jpeg")})
+    assert r.status_code == 201, r.text
+    assert r.json()["arquivo"].startswith("manequim/")
+    _armario(cliente)
+    look = cliente.post("/looks/sugerir", json={}).json()[0]
+    assert cliente.post(f"/looks/{look['id']}/refazer-imagem").status_code == 409  # ainda não aprovado
+    cliente.post(f"/looks/{look['id']}/aprovar")
+    esperar(lambda: cliente.get(f"/looks/{look['id']}").json()["imagem_status"] == "pronta")
+    antes = cliente.get(f"/looks/{look['id']}").json()["imagem"]
+    cliente.post(f"/looks/{look['id']}/refazer-imagem")
+    esperar(lambda: cliente.get(f"/looks/{look['id']}").json()["imagem"] != antes)
+    assert "modelo-base" in ia.prompt_imagem_look([{"papel": "parte_de_cima"}], True)

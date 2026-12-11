@@ -208,6 +208,20 @@ export const api = {
   fixas: (ocasiao: string) => chamar<Peca[]>(`/ocasioes/${ocasiao}/fixas`),
   trocarFixas: (ocasiao: string, pecas: number[]) =>
     chamar<Peca[]>(`/ocasioes/${ocasiao}/fixas`, { method: 'PUT', body: JSON.stringify({ pecas }) }),
+  refazerImagemLook: (id: number) => chamar<Look>(`/looks/${id}/refazer-imagem`, { method: 'POST' }),
+  manequim: () => chamar<{ id: number; arquivo: string } | null>('/manequim'),
+  /** foto de corpo inteiro (opcional) + descrição; a IA cria a modelo-base usada nos looks */
+  criarManequim: async (descricao: string, foto?: { uri: string; nome: string; tipo: string }) => {
+    const form = new FormData();
+    form.append('descricao', descricao);
+    if (foto) {
+      if (Platform.OS === 'web') form.append('foto', await (await fetch(foto.uri)).blob(), foto.nome);
+      else form.append('foto', { uri: foto.uri, name: foto.nome, type: foto.tipo } as unknown as Blob);
+    }
+    type M = { id: number; arquivo: string };
+    if (Platform.OS === 'web') return chamar<M>('/manequim', { method: 'POST', body: form });
+    return enviarFormulario<M>('/manequim', form);
+  },
   descartarLook: (id: number) => chamar<Look>(`/looks/${id}/descartar`, { method: 'POST' }),
   /** 'mesma' arquiva a peça `id` (a repetida). */
   decidirSemelhanca: (id: number, outra: number, decisao: 'mesma' | 'parecidas' | 'diferentes') =>

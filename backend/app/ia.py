@@ -306,7 +306,41 @@ def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str |
         raise ErroIA(f"resposta sem JSON válido: {e}") from e
 
 
-def prompt_imagem_look(pecas: list[dict]) -> str:
+def prompt_manequim(descricao: str | None, com_foto: bool) -> str:
+    base = ("Use a foto anexa SÓ como referência de corpo: mesma altura aparente, proporções, formato do corpo, "
+            "tom de pele e cabelo. " if com_foto else "")
+    return f"""Crie a imagem-base de uma modelo de catálogo que represente a dona do guarda-roupa.
+{base}{f"Como ela se descreve: {descricao}" if descricao else ""}
+
+REGRAS FIXAS:
+1. Corpo inteiro, da cabeça aos pés, em pé, de frente, braços relaxados ao lado do corpo, pés levemente afastados.
+2. Vestindo só um body/collant liso cinza-claro justo e meia-calça nude, descalça (as roupas vão por cima depois).
+3. Proporções reais e naturais, nada de corpo idealizado ou alongado.
+4. Rosto neutro e simples, sem maquiagem marcante; não precisa ser um retrato fiel.
+5. Fundo liso cinza muito claro #F2F2F2, sem chão, parede ou cenário; luz de estúdio difusa e frontal. Formato 3:4.
+6. Nada de texto, logo ou acessório."""
+
+
+def gerar_manequim(foto: Path | None, descricao: str | None, destino: Path) -> str:
+    prompt = prompt_manequim(descricao, foto is not None)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    if config.IA_DE_MENTIRA:
+        time.sleep(ATRASO_MENTIRA)
+        Image.new("RGB", (900, 1200), "#F2F2F2").save(destino, "JPEG", quality=88)
+        return prompt
+    partes = ([_imagem(foto)] if foto else []) + [{"text": prompt}]
+    r = _chamar(config.MODELO_IMAGEM, partes,
+                {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
+    for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
+        dados = p.get("inlineData") or p.get("inline_data")
+        if dados:
+            img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
+            padronizar_fundo(img).save(destino, "JPEG", quality=90)
+            return prompt
+    raise ErroIA("o Gemini não devolveu imagem")
+
+
+def prompt_imagem_look(pecas: list[dict], com_manequim: bool = False) -> str:
     def item(n, p):
         extras = [f"comprimento: {p['comprimento']}" for _ in [0] if p.get("comprimento") not in (None, "nao_se_aplica")]
         extras += [f"caimento: {p['caimento']}" for _ in [0] if p.get("caimento") not in (None, "nao_se_aplica")]
@@ -318,24 +352,31 @@ def prompt_imagem_look(pecas: list[dict]) -> str:
     itens = "\n".join(item(n, p) for n, p in enumerate(pecas, 1))
     tem_calca = any(p.get("papel") == "parte_de_baixo" and p.get("comprimento") in ("tornozelo", "quase_no_chao")
                     for p in pecas)
-    return f"""Foto de catálogo de moda: um look completo vestido num manequim de loja de corpo inteiro, branco fosco, sem rosto e sem cabelo, em pé, de frente.
-
-As imagens anexas são as peças, na mesma ordem desta lista. Vista o manequim com TODAS elas e mais nada:
+    if com_manequim:
+        quem = ("Foto de catálogo de moda: a PRIMEIRA imagem anexa é a modelo-base dela. Mantenha exatamente o mesmo "
+                "corpo, proporções, tom de pele, cabelo, rosto e pose, e vista nela o look.\n\n"
+                "As outras imagens anexas são as peças, na mesma ordem desta lista. Vista TODAS elas e mais nada "
+                "(o body cinza e a meia-calça da modelo-base não aparecem):")
+    else:
+        quem = ("Foto de catálogo de moda: um look completo vestido num manequim de loja de corpo inteiro, branco "
+                "fosco, sem rosto e sem cabelo, em pé, de frente.\n\n"
+                "As imagens anexas são as peças, na mesma ordem desta lista. Vista o manequim com TODAS elas e mais nada:")
+    return f"""{quem}
 {itens}
 
 REGRAS FIXAS:
 1. Cada peça igual à foto dela: mesma cor, estampa, tecido, comprimento, caimento e detalhes. Não invente nem troque nada.
 2. Peças vestidas de forma natural e realista (parte de cima por cima da de baixo, calçado nos pés, bolsa no ombro ou na mão).
-3. Corpo inteiro aparecendo, da cabeça aos pés, centralizado.
+3. Corpo inteiro aparecendo, da cabeça aos pés, centralizado, em pé e de frente.
 4. Fundo liso cinza muito claro #F2F2F2 de ponta a ponta, sem chão, parede ou cenário; luz de estúdio difusa e frontal; só sombra suave embaixo dos pés. Formato 3:4.
 5. Nada de pessoa real, texto ou etiqueta.{
 """
 6. As calças são COMPRIDAS: a barra cai até o chão e cobre a parte de cima do calçado (só a ponta do tênis aparece). Nunca encurte a calça nem mostre o tornozelo.""" if tem_calca else ""}"""
 
 
-def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path) -> str:
-    """Gera o look vestido no manequim e salva em `destino`. Devolve o prompt usado."""
-    prompt = prompt_imagem_look(pecas)
+def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, manequim: Path | None = None) -> str:
+    """Gera o look vestido no manequim (o dela, se existir) e salva em `destino`. Devolve o prompt usado."""
+    prompt = prompt_imagem_look(pecas, manequim is not None)
     destino.parent.mkdir(parents=True, exist_ok=True)
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
@@ -347,7 +388,7 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path) -> st
             fundo.paste(img, ((900 - img.width) // 2, n * altura + 5))
         fundo.save(destino, "JPEG", quality=88)
         return prompt
-    r = _chamar(config.MODELO_IMAGEM, [_imagem(f) for f in fotos] + [{"text": prompt}],
+    r = _chamar(config.MODELO_IMAGEM, [_imagem(f) for f in ([manequim] if manequim else []) + fotos] + [{"text": prompt}],
                 {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")

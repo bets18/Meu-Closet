@@ -27,7 +27,12 @@ export default function Looks() {
       keyExtractor={(l) => String(l.id)}
       style={{ backgroundColor: cor.fundo }}
       contentContainerStyle={{ padding: 8, flexGrow: 1 }}
-      ListHeaderComponent={<Botao titulo="+ Pedir um look" estilo={{ margin: 4, marginBottom: 8 }} onPress={() => router.push('/look/novo')} />}
+      ListHeaderComponent={
+        <View style={{ flexDirection: 'row', gap: 8, margin: 4, marginBottom: 8 }}>
+          <Botao titulo="+ Pedir um look" estilo={{ flex: 1 }} onPress={() => router.push('/look/novo')} />
+          <Botao titulo="Meu manequim" tipo="contorno" onPress={() => router.push('/manequim')} />
+        </View>
+      }
       ListEmptyComponent={<Text style={st.vazio}>Os looks que você aprovar ficam aqui.</Text>}
       renderItem={({ item }) => (
         <Pressable style={st.celula} onPress={() => router.push(`/look/${item.id}`)}>

@@ -122,7 +122,9 @@ class Fila:
         try:
             if not fotos:
                 raise ia.ErroIA("o look não tem peças com foto")
-            prompt = ia.gerar_imagem_look(fotos, pecas, caminho_absoluto(rel))
+            with db.conectar() as c:
+                m = c.execute("SELECT arquivo FROM manequim WHERE ativo=1 ORDER BY id DESC LIMIT 1").fetchone()
+            prompt = ia.gerar_imagem_look(fotos, pecas, caminho_absoluto(rel), caminho_absoluto(m[0]) if m else None)
         except Exception as e:
             log.warning("imagem do look %s: %s", look_id, e)
             with db.conectar() as c:

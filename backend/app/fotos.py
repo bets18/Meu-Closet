@@ -15,15 +15,19 @@ LADO_MAX = 1600  # px; suficiente para a IA e leve para o celular
 
 def salvar_foto(conteudo: bytes, peca_id: int, prefixo: str = "orig") -> str:
     """Salva a foto da peça e devolve o caminho relativo à pasta de fotos."""
+    return salvar_em(conteudo, f"pecas/{peca_id}", prefixo)
+
+
+def salvar_em(conteudo: bytes, pasta_rel: str, prefixo: str) -> str:
     img = Image.open(io.BytesIO(conteudo))
     img = ImageOps.exif_transpose(img)  # foto de lado ou de cabeça para baixo fica em pé
     img = img.convert("RGB")
     img.thumbnail((LADO_MAX, LADO_MAX))
-    pasta = config.PASTA_FOTOS / "pecas" / str(peca_id)
+    pasta = config.PASTA_FOTOS / pasta_rel
     pasta.mkdir(parents=True, exist_ok=True)
     nome = f"{prefixo}_{uuid.uuid4().hex[:8]}.jpg"
     img.save(pasta / nome, "JPEG", quality=88)
-    return f"pecas/{peca_id}/{nome}"
+    return f"{pasta_rel}/{nome}"
 
 
 COR_FUNDO = (242, 242, 242)  # #F2F2F2: o mesmo fundo em todas as fotos IA
