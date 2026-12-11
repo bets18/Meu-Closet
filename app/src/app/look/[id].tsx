@@ -79,6 +79,12 @@ export default function VerLook() {
 
       {look.imagem_status === 'pronta' && look.imagem ? (
         <Image source={fonteFoto(look.imagem)} style={st.imagem} contentFit="cover" />
+      ) : look.imagem_status === null ? (
+        <View style={[st.semImagem, st.centro]}>
+          <Text style={st.sub}>Este look ainda não foi vestido no manequim.</Text>
+          <Botao titulo="Ver no manequim (US$ 0,04)" onPress={() => api.aprovarLook(look.id).then(carregar)
+            .catch((e) => Alert.alert('Não deu', e.message))} />
+        </View>
       ) : look.imagem_status === 'erro' ? (
         <View style={[st.imagem, st.centro]}>
           <Text style={st.sub}>A imagem deu erro: {look.imagem_erro}</Text>
@@ -163,6 +169,7 @@ const st = StyleSheet.create({
   rotulo: { fontSize: 14, fontWeight: '600', color: cor.texto },
   imagem: { width: '100%', aspectRatio: 3 / 4, borderRadius: 16, backgroundColor: cor.fundoFoto },
   centro: { alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
+  semImagem: { borderRadius: 16, backgroundColor: cor.fundoSuave },
   caixa: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: cor.fundoSuave },
   ajuda: { fontSize: 13, color: cor.textoSuave },
   entrada: { minHeight: 70, borderRadius: 10, padding: 10, fontSize: 16, color: cor.texto,

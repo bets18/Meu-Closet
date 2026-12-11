@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -21,6 +21,9 @@ export default function NovoLook() {
   const [pensando, setPensando] = useState(false);
   const [aprovando, setAprovando] = useState<number | null>(null);
   const [fixas, setFixas] = useState<Peca[]>([]);
+  const { escolher } = useLocalSearchParams<{ escolher?: string }>();
+  const [escolhidas, setEscolhidas] = useState<Peca[]>([]);
+  const [armario, setArmario] = useState<Peca[]>([]);
   const [editandoFixas, setEditandoFixas] = useState(false);
   const [motivo, setMotivo] = useState<{ id: number; texto: string } | null>(null);
   const [regras, setRegras] = useState(0);
@@ -30,7 +33,13 @@ export default function NovoLook() {
   useEffect(() => {
     api.vocabulario().then(setVocab).catch(() => {});
     api.preferencias().then((p) => setRegras(p.length)).catch(() => {});
-  }, []);
+    if (escolher) api.listar().then(setArmario).catch(() => {});
+  }, [escolher]);
+
+  function trocarEscolhidas(ids: number[]) {
+    const por = new Map([...armario, ...escolhidas].map((p) => [p.id, p]));
+    setEscolhidas(ids.map((i) => por.get(i)).filter((p): p is Peca => !!p));
+  }
 
   // peças de sempre da ocasião escolhida (ex.: bolsa e tênis da faculdade)
   useEffect(() => {
@@ -63,7 +72,10 @@ export default function NovoLook() {
     setPensando(true);
     setEditando(null);
     try {
-      setLooks(await api.sugerirLooks({ pedido: pedido.trim() || undefined, ocasiao: ocasiao ?? undefined, clima: clima ?? undefined }));
+      setLooks(await api.sugerirLooks({
+        pedido: pedido.trim() || undefined, ocasiao: ocasiao ?? undefined, clima: clima ?? undefined,
+        pecas_escolhidas: escolhidas.length ? escolhidas.map((p) => p.id) : undefined,
+      }));
     } catch (e: any) {
       Alert.alert('Não deu para montar', e.message);
     } finally {
@@ -98,6 +110,13 @@ export default function NovoLook() {
       style={{ flex: 1, backgroundColor: cor.fundo, paddingTop: topo }}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {!!escolher && (
+          <View style={st.fixas}>
+            <Text style={st.rotulo}>Peças que você quer usar</Text>
+            <Text style={st.sub}>Escolha uma ou mais; a estilista monta os 2 looks em volta delas.</Text>
+            <LookEmpilhado pecas={escolhidas} editando aoTrocar={trocarEscolhidas} largura={90} />
+          </View>
+        )}
         <Text style={st.rotulo}>Pra onde você vai? (opcional)</Text>
         <TextInput
           style={st.caixa}

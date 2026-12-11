@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { LookEmpilhado } from '@/components/look';
 import { Botao } from '@/components/ui';
 import { api, fonteFoto, type Look } from '@/lib/api';
 import { cor } from '@/lib/tema';
@@ -42,7 +43,9 @@ export default function Looks() {
             ) : item.imagem_status === 'pendente' ? (
               <ActivityIndicator color={cor.destaque} style={{ flex: 1 }} />
             ) : (
-              <Text style={st.vazio}>sem imagem</Text>
+              <View style={{ flex: 1, justifyContent: 'center' }}>
+                <LookEmpilhado pecas={item.pecas} largura={48} />
+              </View>
             )}
           </View>
           <Text style={st.nome} numberOfLines={1}>{item.nome ?? 'Look'}</Text>

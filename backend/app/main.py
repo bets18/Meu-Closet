@@ -421,6 +421,7 @@ class PedidoLook(BaseModel):
     ocasiao: str | None = None
     clima: str | None = None
     origem: str = "pedido"  # "do_dia": look do dia da aba Início
+    pecas_escolhidas: list[int] = []  # "look com peças que eu escolher": entram nos 2 looks, a IA completa
 
 
 def _usadas_recentes(c, dias: int = 7) -> list[str]:
@@ -442,7 +443,7 @@ def sugerir_looks(p: PedidoLook):
         perfil = c.execute("SELECT texto FROM perfil WHERE id=1").fetchone()
         prefs = [f"{r['forca']}: {r['texto']}" + (f" (quando: {r['contexto']})" if r["contexto"] else "")
                  for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
-        fixas = _fixas(c, p.ocasiao) if p.ocasiao else []
+        fixas = list(dict.fromkeys(list(p.pecas_escolhidas) + (_fixas(c, p.ocasiao) if p.ocasiao else [])))
         recentes = _usadas_recentes(c)
         ja_sugeridos = None
         if p.origem == "do_dia":  # tudo que já apareceu em looks (do dia ou pedidos) nas últimas 3 semanas
@@ -475,6 +476,21 @@ def listar_looks(status: str = "guardado"):
     with db.conectar() as c:
         ids = [r[0] for r in c.execute("SELECT id FROM looks WHERE status=? ORDER BY id DESC", (status,))]
         return [buscar_look(c, i) for i in ids]
+
+
+class LookMontado(BaseModel):
+    pecas: list[int]
+    nome: str | None = None
+
+
+@app.post("/looks", dependencies=auth, status_code=201)
+def montar_look(m: LookMontado):
+    """"Só ver montado": ela escolhe as peças e guarda o look, sem IA (a imagem é opcional, depois)."""
+    with db.conectar() as c:
+        cur = c.execute("INSERT INTO looks (origem, status, nome) VALUES ('manual','guardado',?)",
+                        ((m.nome or "").strip()[:60] or "Meu look",))
+        _gravar_pecas(c, cur.lastrowid, m.pecas)
+        return buscar_look(c, cur.lastrowid)
 
 
 @app.get("/looks/hoje", dependencies=auth)
