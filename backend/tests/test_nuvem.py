@@ -158,3 +158,17 @@ def test_importar_dados_do_notebook(nuvem):
     assert nuvem.post("/importar/linhas", json={"tabela": "arquivos; DROP", "colunas": ["x"], "linhas": []}).status_code == 400
     assert nuvem.post("/importar/arquivo", data={"caminho": "../fora.jpg"},
                       files={"arquivo": ("x.jpg", b"x", "image/jpeg")}).status_code == 400
+
+
+def test_fotos_com_cookie_da_sessao_web(nuvem):
+    nuvem.post("/importar/arquivo", data={"caminho": "pecas/41/orig_y.jpg"}, files={"arquivo": ("y.jpg", foto(), "image/jpeg")})
+    r = nuvem.post("/sessao")
+    assert "gr_fotos=" in r.headers["set-cookie"] and "HttpOnly" in r.headers["set-cookie"]
+    token = r.headers["set-cookie"].split("gr_fotos=")[1].split(";")[0]
+    assert SENHA not in r.headers["set-cookie"]  # a senha nunca vai no cookie
+    sem_senha = TestClient(nuvem.app)
+    assert sem_senha.get("/fotos/pecas/41/orig_y.jpg").status_code == 401
+    ok = sem_senha.get("/fotos/pecas/41/orig_y.jpg", headers={"Cookie": f"gr_fotos={token}"})
+    assert ok.status_code == 200 and "immutable" in ok.headers["cache-control"]
+    assert sem_senha.get("/fotos/pecas/41/orig_y.jpg", headers={"Cookie": "gr_fotos=errado"}).status_code == 401
+    assert sem_senha.get("/pecas", headers={"Cookie": f"gr_fotos={token}"}).status_code == 401  # o cookie só abre fotos

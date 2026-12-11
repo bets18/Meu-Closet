@@ -7,7 +7,7 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
@@ -71,6 +71,27 @@ def checar_senha(x_senha: str = Header(default="")):
 
 
 auth = [Depends(checar_senha)]
+
+COOKIE_FOTOS = "gr_fotos"
+
+
+def _token_fotos() -> str:
+    """Vai no cookie (nunca a senha em si): o navegador carrega as fotos como imagem comum e guarda em cache."""
+    return hmac.new(config.APP_SENHA.encode(), b"fotos", "sha256").hexdigest()
+
+
+def checar_senha_ou_cookie(x_senha: str = Header(default=""), gr_fotos: str = Cookie(default="")):
+    if gr_fotos and config.APP_SENHA and hmac.compare_digest(gr_fotos.encode(), _token_fotos().encode()):
+        return
+    checar_senha(x_senha)
+
+
+@app.post("/sessao", dependencies=auth)
+def sessao(resposta: Response):
+    """Versão web: guarda um cookie só para ver as fotos (sem ele o navegador baixava tudo de novo, piscando)."""
+    resposta.set_cookie(COOKIE_FOTOS, _token_fotos(), max_age=365 * 86400, httponly=True, secure=True,
+                        samesite="strict", path="/")
+    return {"ok": True}
 
 
 # ---------------- básicos ----------------
@@ -165,9 +186,10 @@ def vocabulario():
     return VOCAB
 
 
-@app.get("/fotos/{caminho:path}", dependencies=auth)
+@app.get("/fotos/{caminho:path}", dependencies=[Depends(checar_senha_ou_cookie)])
 def foto(caminho: str):
-    cache = {"Cache-Control": "private, max-age=86400"}
+    # cada foto nova tem nome novo, então o celular pode guardar por muito tempo
+    cache = {"Cache-Control": "private, max-age=31536000, immutable"}
     if config.NUVEM:  # a foto está no banco
         if ".." in caminho.split("/"):
             raise HTTPException(404)

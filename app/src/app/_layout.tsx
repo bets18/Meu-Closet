@@ -1,7 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
 
 import '@/lib/alerta-web';
 import { credenciais } from '@/lib/api';
@@ -29,9 +29,24 @@ export default function Raiz() {
   return (
     <>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerTintColor: cor.destaque, headerBackTitle: 'Voltar' }}>
+      <Stack
+        screenOptions={{
+          headerTintColor: cor.destaque,
+          headerBackTitle: 'Voltar',
+          // na web (app na Tela de Início do iPhone) não há botão de voltar do navegador nem gesto: põe um sempre
+          ...(Platform.OS === 'web' ? { headerLeft: () => <VoltarWeb /> } : {}),
+        }}>
         <Stack.Screen name="(abas)" options={{ headerShown: false }} />
-        <Stack.Screen name="entrar" options={{ title: 'Entrar', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen
+          name="entrar"
+          options={{
+            title: 'Entrar',
+            headerBackVisible: false,
+            gestureEnabled: false,
+            // na web: voltar só se veio do botão "Servidor" (no primeiro acesso não há para onde voltar)
+            ...(Platform.OS === 'web' ? { headerLeft: () => (router.canGoBack() ? <VoltarWeb /> : null) } : {}),
+          }}
+        />
         <Stack.Screen name="cadastrar" options={{ title: 'Cadastrar peças' }} />
         <Stack.Screen name="lote/[id]" options={{ title: 'Conferir peças' }} />
         <Stack.Screen name="peca/[id]" options={{ title: 'Peça' }} />
@@ -42,5 +57,16 @@ export default function Raiz() {
         <Stack.Screen name="manequim" options={{ title: 'Meu manequim' }} />
       </Stack>
     </>
+  );
+}
+
+function VoltarWeb() {
+  return (
+    <Pressable
+      hitSlop={10}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+      style={{ paddingRight: 16, paddingLeft: 4 }}>
+      <Text style={{ color: cor.destaque, fontSize: 17 }}>‹ Voltar</Text>
+    </Pressable>
   );
 }

@@ -135,8 +135,25 @@ export async function credenciais() {
   if (cache) return cache;
   const url = (await guardar.ler(CHAVE_URL)) ?? process.env.EXPO_PUBLIC_API_URL ?? servidorDoSite();
   const senha = (await guardar.ler(CHAVE_SENHA)) ?? '';
-  if (url && senha) cache = { url, senha };
+  if (url && senha) {
+    cache = { url, senha };
+    await abrirSessaoFotos(url, senha);
+  }
   return { url, senha };
+}
+
+/** Site publicado: as fotos vêm do mesmo endereço e entram com um cookie (o navegador guarda em cache). */
+function fotosPorCookie() {
+  return !!servidorDoSite() && !!cache && cache.url === servidorDoSite();
+}
+
+let sessaoAberta = false;
+async function abrirSessaoFotos(url: string, senha: string) {
+  if (sessaoAberta || url !== servidorDoSite() || !url) return;
+  try {
+    const r = await fetch(`${url}/sessao`, { method: 'POST', headers: { 'X-Senha': senha } });
+    sessaoAberta = r.ok;
+  } catch {}
 }
 
 export async function salvarCredenciais(url: string, senha: string) {
@@ -147,6 +164,8 @@ export async function salvarCredenciais(url: string, senha: string) {
   await guardar.gravar(CHAVE_URL, limpa);
   await guardar.gravar(CHAVE_SENHA, senha);
   cache = { url: limpa, senha };
+  sessaoAberta = false;
+  await abrirSessaoFotos(limpa, senha);
 }
 
 export async function sair() {
@@ -215,10 +234,21 @@ async function enviarFormulario<T>(caminho: string, form: FormData): Promise<T> 
   });
 }
 
+const fontes = new Map<string, { uri: string; headers: Record<string, string> }>();
+
 /** Fonte de imagem do backend (precisa mandar a senha no cabeçalho). */
 export function fonteFoto(caminho: string | null | undefined) {
   if (!caminho || !cache) return undefined;
-  return { uri: `${cache.url}/fotos/${caminho}`, headers: { 'X-Senha': cache.senha } };
+  const uri = `${cache.url}/fotos/${caminho}`;
+  if (fotosPorCookie() && sessaoAberta) return uri; // imagem comum: o navegador guarda e não pisca
+  // sempre o MESMO objeto para a mesma foto: um objeto novo a cada tela redesenhada fazia a imagem ser
+  // baixada de novo sem parar (piscava e demorava)
+  let fonte = fontes.get(uri);
+  if (!fonte || fonte.headers['X-Senha'] !== cache.senha) {
+    fonte = { uri, headers: { 'X-Senha': cache.senha } };
+    fontes.set(uri, fonte);
+  }
+  return fonte;
 }
 
 type GastoPeriodo = { custo: number; chamadas: number; imagens: number };
