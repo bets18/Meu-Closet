@@ -62,7 +62,10 @@ class Fila:
             fotos = [r[0] for r in c.execute(
                 "SELECT f.peca_id FROM fotos_ia f JOIN pecas p ON p.id=f.peca_id "
                 "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') ORDER BY f.peca_id")]
-        for tarefa in [("ficha", i) for i in fichas] + [("foto_ia", i) for i in fotos]:
+            looks = [r[0] for r in c.execute(
+                "SELECT id FROM looks WHERE imagem_status='pendente' AND status='guardado' ORDER BY id")]
+        tarefas = [("ficha", i) for i in fichas] + [("look", i) for i in looks] + [("foto_ia", i) for i in fotos]
+        for tarefa in tarefas:
             with self._trava:
                 if tarefa in self._em_andamento:
                     continue
@@ -72,7 +75,7 @@ class Fila:
     def _executar(self, tarefa):
         tipo, peca_id = tarefa
         try:
-            (self._ficha if tipo == "ficha" else self._foto_ia)(peca_id)
+            {"ficha": self._ficha, "foto_ia": self._foto_ia, "look": self._imagem_look}[tipo](peca_id)
         except Exception:
             log.exception("tarefa %s falhou", tarefa)
         finally:
@@ -102,6 +105,35 @@ class Fila:
             c.execute("INSERT OR IGNORE INTO fotos_ia (peca_id) VALUES (?)", (peca_id,))
             semelhancas.detectar(c, peca_id)
         log.info("ficha pronta: peça %s", peca_id)
+
+    def _imagem_look(self, look_id: int):
+        """Look aprovado: veste as peças no manequim (usa a foto IA de cada peça quando existe)."""
+        with db.conectar() as c:
+            linhas = c.execute(
+                """SELECT p.*, fi.arquivo AS foto_ia, fi.status AS foto_ia_status,
+                     (SELECT arquivo_original FROM fotos_peca f WHERE f.peca_id=p.id ORDER BY principal DESC, id LIMIT 1)
+                       AS foto_original
+                   FROM look_pecas lp JOIN pecas p ON p.id=lp.peca_id LEFT JOIN fotos_ia fi ON fi.peca_id=p.id
+                   WHERE lp.look_id=? ORDER BY lp.camada, p.id""", (look_id,)).fetchall()
+        pecas = [db.linha_para_dict(r) for r in linhas]
+        fotos = [caminho_absoluto(p["foto_ia"] if p["foto_ia_status"] == "pronta" and p["foto_ia"] else p["foto_original"])
+                 for p in pecas if p["foto_ia"] or p["foto_original"]]
+        rel = f"looks/{look_id}/look_{uuid.uuid4().hex[:8]}.jpg"
+        try:
+            if not fotos:
+                raise ia.ErroIA("o look não tem peças com foto")
+            prompt = ia.gerar_imagem_look(fotos, pecas, caminho_absoluto(rel))
+        except Exception as e:
+            log.warning("imagem do look %s: %s", look_id, e)
+            with db.conectar() as c:
+                c.execute("UPDATE looks SET imagem_status='erro', imagem_erro=? WHERE id=?", (str(e)[:500], look_id))
+            return
+        with db.conectar() as c:
+            c.execute("UPDATE imagens_look SET aprovada=0 WHERE look_id=?", (look_id,))
+            c.execute("INSERT INTO imagens_look (look_id, arquivo, prompt, aprovada, custo) VALUES (?,?,?,1,?)",
+                      (look_id, rel, prompt, 0 if config.IA_DE_MENTIRA else ia.CUSTO_FOTO_IA))
+            c.execute("UPDATE looks SET imagem_status='pronta', imagem_erro=NULL WHERE id=?", (look_id,))
+        log.info("imagem do look pronta: %s", look_id)
 
     def _falhou(self, peca_id: int, tentativas: int, msg: str):
         log.warning("peça %s, tentativa %s: %s", peca_id, tentativas, msg)

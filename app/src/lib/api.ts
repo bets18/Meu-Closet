@@ -56,6 +56,22 @@ export type Semelhante = Pick<Peca, 'id' | 'tipo' | 'status' | 'descricao_curta'
   decisao: 'parecidas' | null;
 };
 
+export type Look = {
+  id: number;
+  nome: string | null;
+  dica: string | null;
+  pedido_texto: string | null;
+  ocasiao: string | null;
+  clima: string | null;
+  status: 'sugerido' | 'guardado' | 'descartado';
+  /** null: imagem ainda não pedida (só ao aprovar) */
+  imagem_status: 'pendente' | 'pronta' | 'erro' | null;
+  imagem_erro: string | null;
+  imagem: string | null;
+  /** na ordem de vestir: acessório, casaco, cima, baixo, pés, bolsa */
+  pecas: Peca[];
+};
+
 export type Lote = {
   lote: string;
   total: number;
@@ -172,6 +188,14 @@ export const api = {
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
+  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string }) =>
+    chamar<Look[]>('/looks/sugerir', { method: 'POST', body: JSON.stringify(pedido) }),
+  looks: () => chamar<Look[]>('/looks'),
+  look: (id: number) => chamar<Look>(`/looks/${id}`),
+  trocarPecasLook: (id: number, pecas: number[]) =>
+    chamar<Look>(`/looks/${id}/pecas`, { method: 'PUT', body: JSON.stringify({ pecas }) }),
+  aprovarLook: (id: number) => chamar<Look>(`/looks/${id}/aprovar`, { method: 'POST' }),
+  descartarLook: (id: number) => chamar<Look>(`/looks/${id}/descartar`, { method: 'POST' }),
   /** 'mesma' arquiva a peça `id` (a repetida). */
   decidirSemelhanca: (id: number, outra: number, decisao: 'mesma' | 'parecidas' | 'diferentes') =>
     chamar<Peca>(`/pecas/${id}/semelhantes/${outra}`, { method: 'POST', body: JSON.stringify({ decisao }) }),
