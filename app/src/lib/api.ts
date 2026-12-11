@@ -222,7 +222,21 @@ export function fonteFoto(caminho: string | null | undefined) {
 }
 
 type GastoPeriodo = { custo: number; chamadas: number; imagens: number };
-export type Gastos = { hoje: GastoPeriodo; mes: GastoPeriodo; total: GastoPeriodo; desde: string | null };
+export type Orcamento = {
+  gasto_mes: number;
+  limite_fotos_pecas: number;
+  limite_imagens_look: number;
+  fotos_pecas_pausadas: boolean;
+  imagens_look_pausadas: boolean;
+  retoma_em: string; // AAAA-MM-DD
+};
+export type Gastos = {
+  hoje: GastoPeriodo;
+  mes: GastoPeriodo;
+  total: GastoPeriodo;
+  desde: string | null;
+  orcamento: Orcamento;
+};
 
 export const api = {
   vocabulario: () => chamar<Vocabulario>('/vocabulario'),
@@ -241,6 +255,8 @@ export const api = {
     chamar<{ confirmadas: number }>(`/pecas/confirmar-todas${lote ? `?lote=${lote}` : ''}`, { method: 'POST' }),
   tentarDeNovo: (id: number) => chamar<Peca>(`/pecas/${id}/tentar-de-novo`, { method: 'POST' }),
   refazerFotoIA: (id: number) => chamar(`/pecas/${id}/foto-ia/gerar-de-novo`, { method: 'POST' }),
+  /** fura a pausa do crédito (US$ 7) para esta peça */
+  fotoIAAgora: (id: number) => chamar(`/pecas/${id}/foto-ia/agora`, { method: 'POST' }),
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),

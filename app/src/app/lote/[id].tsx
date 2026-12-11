@@ -6,6 +6,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Botao, FotoPeca } from '@/components/ui';
 import { api, type Lote, type Peca } from '@/lib/api';
 import { rotulo, STATUS_TEXTO } from '@/lib/rotulos';
+import { AvisoCredito } from '@/components/aviso-credito';
 import { cor } from '@/lib/tema';
 
 // Acompanha um cadastro em lote (ou "pendentes": tudo que ainda não foi para o armário).
@@ -70,6 +71,9 @@ export default function ConferirLote() {
 
   return (
     <View style={{ flex: 1, backgroundColor: cor.fundo, paddingTop: topo }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+        <AvisoCredito />
+      </View>
       <View style={st.resumo}>
         <Text style={st.resumoTexto}>
           {naFila > 0

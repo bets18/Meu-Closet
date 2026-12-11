@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from . import armazem, config, db, limpeza, semelhancas
+from . import armazem, config, db, limpeza, orcamento, semelhancas
 from .fila import Fila
 from .fotos import caminho_absoluto, girar_foto, publicar, salvar_em, salvar_foto
 from .ia import VOCAB
@@ -79,7 +79,7 @@ def gastos():
     """Estimativa do que a IA gastou (contado desde que o contador existe). O valor certo fica no AI Studio."""
     with db.conectar() as c:
         def soma(onde: str) -> dict:
-            r = c.execute(f"SELECT COALESCE(SUM(custo),0), COUNT(*), COALESCE(SUM(tipo='imagem'),0) "
+            r = c.execute(f"SELECT COALESCE(SUM(custo),0), COALESCE(SUM(tipo!='ajuste'),0), COALESCE(SUM(tipo='imagem'),0) "
                           f"FROM gastos_ia WHERE {onde}").fetchone()
             return {"custo": round(r[0], 4), "chamadas": r[1], "imagens": r[2]}
         desde = c.execute("SELECT MIN(criado_em) FROM gastos_ia").fetchone()[0]
@@ -89,6 +89,7 @@ def gastos():
             "total": soma("1=1"),
             "desde": desde,
             "estimativa": True,
+            "orcamento": orcamento.situacao(c),
         }
 
 
@@ -365,6 +366,18 @@ def tentar_de_novo(peca_id: int):
     r = _mudar_status(peca_id, ("erro", "em_revisao"), "processando", ", tentativas=0, erro=NULL")
     fila.avisar()
     return r
+
+
+@app.post("/pecas/{peca_id}/foto-ia/agora", dependencies=auth)
+def foto_ia_agora(peca_id: int):
+    """Fura a pausa de US$ 7 para esta peça (as imagens ainda param em US$ 9,50)."""
+    with db.conectar() as c:
+        buscar_peca(c, peca_id)
+        c.execute("INSERT INTO fotos_ia (peca_id, forcar) VALUES (?, 1) ON CONFLICT(peca_id) DO UPDATE "
+                  "SET forcar=1, status=CASE WHEN status='pronta' THEN status ELSE 'pendente' END, erro=NULL",
+                  (peca_id,))
+    fila.avisar()
+    return {"ok": True}
 
 
 @app.post("/pecas/{peca_id}/foto-ia/gerar-de-novo", dependencies=auth)
@@ -794,6 +807,10 @@ def ver_manequim():
 def criar_manequim(descricao: str = Form(""), foto: UploadFile | None = File(None)):
     """Cria a modelo-base parecida com você (a partir de uma foto e/ou descrição). Usada em todos os looks."""
     descricao = descricao.strip() or None
+    with db.conectar() as c:
+        trava = orcamento.situacao(c)
+    if trava["imagens_look_pausadas"]:
+        raise HTTPException(402, f"o crédito de imagens do mês acabou; volta em {trava['retoma_em']}")
     if foto is None and not descricao:
         raise HTTPException(422, "mande uma foto sua de corpo inteiro ou descreva como você é")
     ref = salvar_em(foto.file.read(), "manequim", "referencia") if foto else None

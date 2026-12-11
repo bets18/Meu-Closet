@@ -12,7 +12,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, db, ia, semelhancas
+from . import config, db, ia, orcamento, semelhancas
 from .fotos import caminho_absoluto, publicar
 
 log = logging.getLogger("fila")
@@ -170,7 +170,8 @@ class Fila:
                 c.execute("UPDATE fotos_ia SET status='erro', erro=? WHERE peca_id=?", (str(e)[:500], peca_id))
             return
         with db.conectar() as c:
-            c.execute("UPDATE fotos_ia SET status='pronta', arquivo=?, prompt=?, custo=?, erro=NULL WHERE peca_id=?",
+            c.execute("UPDATE fotos_ia SET status='pronta', arquivo=?, prompt=?, custo=?, erro=NULL, forcar=0 "
+                      "WHERE peca_id=?",
                       (rel, prompt, 0 if config.IA_DE_MENTIRA else ia.CUSTO_FOTO_IA, peca_id))
         log.info("foto IA pronta: peça %s", peca_id)
 
@@ -178,11 +179,13 @@ class Fila:
 def pendentes() -> list[tuple[str, int]]:
     """O que falta fazer, em ordem: fichas, imagens de look, fotos IA das peças."""
     with db.conectar() as c:
+        trava = orcamento.situacao(c)  # crédito do mês: fotos das peças pausam antes, imagens de look depois
         fichas = [r[0] for r in c.execute("SELECT id FROM pecas WHERE status='processando' ORDER BY id")]
-        fotos = [r[0] for r in c.execute(
+        fotos = [] if trava["imagens_look_pausadas"] else [r[0] for r in c.execute(
             "SELECT f.peca_id FROM fotos_ia f JOIN pecas p ON p.id=f.peca_id "
-            "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') ORDER BY f.peca_id")]
-        looks = [r[0] for r in c.execute(
+            "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') AND (f.forcar=1 OR ?=0) "
+            "ORDER BY f.forcar DESC, f.peca_id", (int(trava["fotos_pecas_pausadas"]),))]
+        looks = [] if trava["imagens_look_pausadas"] else [r[0] for r in c.execute(
             "SELECT id FROM looks WHERE imagem_status='pendente' AND status='guardado' ORDER BY id")]
     return [("ficha", i) for i in fichas] + [("look", i) for i in looks] + [("foto_ia", i) for i in fotos]
 

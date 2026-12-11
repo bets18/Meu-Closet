@@ -18,6 +18,10 @@ IA_PARALELO = int(os.getenv("IA_PARALELO", "2"))
 PRECO_TEXTO_ENTRADA = float(os.getenv("PRECO_TEXTO_ENTRADA", "0.50"))
 PRECO_TEXTO_SAIDA = float(os.getenv("PRECO_TEXTO_SAIDA", "3.00"))
 
+# Trava de créditos (US$ por mês, pelo contador de gastos): ver orcamento.py
+LIMITE_FOTOS_PECAS = float(os.getenv("LIMITE_FOTOS_PECAS", "7"))
+LIMITE_IMAGENS_LOOK = float(os.getenv("LIMITE_IMAGENS_LOOK", "9.5"))
+
 # Sem chave, o app usa a IA de mentira (respostas fixas, sem custo).
 IA_DE_MENTIRA = not GEMINI_API_KEY
 
