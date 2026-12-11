@@ -166,18 +166,24 @@ VOLUME_POR_PAPEL = {
     "parte_de_cima": "Só o tronco preenchido (ombros, busto, cintura). A peça termina onde a barra dela termina: "
                      "não acrescente calcinha, fundo de body, short ou qualquer parte de baixo. Não é um body.",
     "camada_externa": "Tronco e mangas preenchidos, a peça aberta ou fechada como na foto. Nada embaixo dela.",
-    "parte_de_baixo": "Cintura, quadril e pernas preenchidos, com a abertura das pernas mostrando o avesso. "
-                      "Nada em cima (sem blusa).",
+    "parte_de_baixo": "Cintura e quadril preenchidos, vista de frente como foto de loja. A barra fica fechada e "
+                      "assentada: não mostre o vão entre as pernas, o avesso, o forro ou buraco escuro dentro da "
+                      "peça. Nada em cima (sem blusa).",
     "peca_unica": "Corpo preenchido do ombro até onde a peça termina, no comprimento real.",
 }
 VOLUME_BODY = "É um body: tronco preenchido e o fundo do body fechado entre as pernas, como na foto."
+VOLUME_SAIA = ("É saia (ou short-saia): de frente, a parte da frente lisa e reta como saia, caindo natural. "
+               "Não mostre as pernas do short de dentro, o vão entre as pernas, o avesso ou buraco escuro.")
 
 
 def _enquadramento(ficha: dict) -> str:
     papel = ficha.get("papel")
     if papel in ENQUADRAMENTO:
         return ENQUADRAMENTO[papel]
-    volume = VOLUME_BODY if ficha.get("tipo") == "body" else VOLUME_POR_PAPEL.get(papel, "")
+    tipo = ficha.get("tipo")
+    volume = (VOLUME_BODY if tipo == "body" else VOLUME_SAIA if tipo in ("saia", "short_saia")
+              or "saia" in (ficha.get("descricao_curta") or "").lower()
+              else VOLUME_POR_PAPEL.get(papel, ""))
     return f"{ENQUADRAMENTO_ROUPA} {volume}".strip()
 
 
