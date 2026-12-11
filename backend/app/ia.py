@@ -159,9 +159,26 @@ ENQUADRAMENTO = {
 }
 CORES_CLARAS = {"branco", "off_white", "bege", "rosa_claro", "azul_claro", "prateado"}
 ENQUADRAMENTO_ROUPA = ("Estilo manequim invisível (ghost mannequin): a peça VESTIDA num manequim invisível, com volume "
-                       "de corpo (cintura, quadril e pernas preenchidos, abertura das pernas/mangas mostrando o avesso), "
-                       "de frente, inteira no quadro. Fotografe a peça de novo: não recorte nem reaproveite a foto "
-                       "anexada, e nunca a mostre dobrada, deitada ou chapada.")
+                       "de corpo, de frente, inteira no quadro. Fotografe a peça de novo: não recorte nem reaproveite a "
+                       "foto anexada, e nunca a mostre dobrada, deitada ou chapada.")
+# o que o manequim invisível preenche depende da peça (sem isso a IA "completa" blusas virando body)
+VOLUME_POR_PAPEL = {
+    "parte_de_cima": "Só o tronco preenchido (ombros, busto, cintura). A peça termina onde a barra dela termina: "
+                     "não acrescente calcinha, fundo de body, short ou qualquer parte de baixo. Não é um body.",
+    "camada_externa": "Tronco e mangas preenchidos, a peça aberta ou fechada como na foto. Nada embaixo dela.",
+    "parte_de_baixo": "Cintura, quadril e pernas preenchidos, com a abertura das pernas mostrando o avesso. "
+                      "Nada em cima (sem blusa).",
+    "peca_unica": "Corpo preenchido do ombro até onde a peça termina, no comprimento real.",
+}
+VOLUME_BODY = "É um body: tronco preenchido e o fundo do body fechado entre as pernas, como na foto."
+
+
+def _enquadramento(ficha: dict) -> str:
+    papel = ficha.get("papel")
+    if papel in ENQUADRAMENTO:
+        return ENQUADRAMENTO[papel]
+    volume = VOLUME_BODY if ficha.get("tipo") == "body" else VOLUME_POR_PAPEL.get(papel, "")
+    return f"{ENQUADRAMENTO_ROUPA} {volume}".strip()
 
 
 def prompt_foto_ia(ficha: dict) -> str:
@@ -183,7 +200,7 @@ def prompt_foto_ia(ficha: dict) -> str:
 
 REGRAS FIXAS (não quebre nenhuma):
 {numeradas}
-{len(regras)+1}. {ENQUADRAMENTO.get(ficha.get("papel"), ENQUADRAMENTO_ROUPA)}
+{len(regras)+1}. {_enquadramento(ficha)}
 {len(regras)+2}. Fundo CHROMA KEY {NOME_CHAVE[chave]} puro e chapado ({HEX_CHAVE[chave]}) de ponta a ponta, sem degradê, sem sombra, sem chão, parede ou cenário (o fundo é trocado depois). Luz de estúdio difusa e frontal na peça, sem reflexo da cor do fundo nela. Formato 3:4.
 {len(regras)+3}. Nada de pessoa, cabide, etiqueta ou texto."""
 

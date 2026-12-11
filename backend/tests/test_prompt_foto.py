@@ -25,3 +25,12 @@ def test_foto_da_peca_sai_em_chroma_e_peca_rosa_usa_verde():
 def test_prompt_sem_observacao_nao_tem_linha_vazia():
     p = ia.prompt_foto_ia({"cor_principal": "preto", "regras_visuais": [], "descricao_livre": "  "})
     assert "Observação da dona" not in p
+
+
+def test_blusa_nao_vira_body():
+    blusa = ia.prompt_foto_ia({"tipo": "blusa", "papel": "parte_de_cima", "cor_principal": "preto", "regras_visuais": []})
+    assert "Não é um body" in blusa and "pernas preenchidos" not in blusa
+    body = ia.prompt_foto_ia({"tipo": "body", "papel": "parte_de_cima", "cor_principal": "preto", "regras_visuais": []})
+    assert "É um body" in body
+    short = ia.prompt_foto_ia({"tipo": "short", "papel": "parte_de_baixo", "cor_principal": "azul", "regras_visuais": []})
+    assert "pernas preenchidos" in short
