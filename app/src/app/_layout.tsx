@@ -1,7 +1,8 @@
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import '@/lib/alerta-web';
 import { credenciais } from '@/lib/api';
@@ -26,8 +27,10 @@ export default function Raiz() {
       </View>
     );
   }
+  // na web o expo-router informa bordas zeradas: este provider mede de verdade (barrinha de baixo do iPhone)
+  const Bordas = Platform.OS === 'web' ? SafeAreaProvider : Fragment;
   return (
-    <>
+    <Bordas>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -56,7 +59,7 @@ export default function Raiz() {
         <Stack.Screen name="regras" options={{ title: 'Suas regras' }} />
         <Stack.Screen name="manequim" options={{ title: 'Meu manequim' }} />
       </Stack>
-    </>
+    </Bordas>
   );
 }
 
