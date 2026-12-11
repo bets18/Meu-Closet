@@ -151,7 +151,7 @@ export default function VerLook() {
       <Botao titulo="Meu manequim" tipo="texto" onPress={() => router.push('/manequim')} />
       {!!look.dica && <Text style={st.dica}>{look.dica}</Text>}
       <Text style={st.rotulo}>Peças</Text>
-      <LookEmpilhado pecas={look.pecas} largura={110} />
+      <LookEmpilhado pecas={look.pecas} largura={85} />
     </ScrollView>
   );
 }

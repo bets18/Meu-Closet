@@ -32,7 +32,7 @@ function montarLinhas(pecas: Peca[]): Linha[] {
  * As peças do look uma em cima da outra (cima, baixo, pés), sem gerar imagem.
  * Com `editando`, cada peça vira botão de trocar (abre o armário filtrado) e ganha um ✕.
  */
-export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 150 }: {
+export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 105 }: {
   pecas: Peca[];
   editando?: boolean;
   aoTrocar?: (ids: number[]) => void;
@@ -150,7 +150,7 @@ function EscolherPeca({ aberto, papelInicial, jaNoLook, aoEscolher, aoFechar }: 
 }
 
 const st = StyleSheet.create({
-  palco: { alignItems: 'center', backgroundColor: cor.fundoFoto, borderRadius: 16, paddingVertical: 12 },
+  palco: { alignItems: 'center', backgroundColor: cor.fundoFoto, borderRadius: 16, paddingVertical: 8 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   lado: { gap: 6, alignItems: 'center' },
   tirar: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13,

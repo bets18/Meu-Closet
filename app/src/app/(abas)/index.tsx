@@ -122,7 +122,7 @@ export default function Inicio() {
         <View style={st.cartao}>
           <Text style={st.nome}>Hoje você está usando ✓</Text>
           <Text style={st.sub}>{usado.nome ?? 'Look'}</Text>
-          <LookEmpilhado pecas={usado.pecas} largura={90} />
+          <LookEmpilhado pecas={usado.pecas} largura={80} />
           <Botao titulo="Desfazer" tipo="texto" carregando={ocupado === usado.id}
             onPress={() => acao(usado.id, () => api.desfazerUseiLook(usado.id))} />
         </View>
@@ -156,7 +156,7 @@ export default function Inicio() {
             )}
           </View>
           {!!l.dica && <Text style={st.sub}>{l.dica}</Text>}
-          <LookEmpilhado pecas={l.pecas} editando={editando === l.id} aoTrocar={(ids) => trocar(l, ids)} largura={120} />
+          <LookEmpilhado pecas={l.pecas} editando={editando === l.id} aoTrocar={(ids) => trocar(l, ids)} largura={95} />
           {l.usado_hoje ? (
             <Text style={[st.sub, { color: cor.destaque, textAlign: 'center' }]}>Você está usando este ✓</Text>
           ) : (
