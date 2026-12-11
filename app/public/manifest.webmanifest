@@ -1,6 +1,6 @@
 {
-  "name": "Guarda-roupa",
-  "short_name": "Guarda-roupa",
+  "name": "Meu Closet",
+  "short_name": "Meu Closet",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
