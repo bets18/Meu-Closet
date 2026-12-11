@@ -65,6 +65,32 @@ def test_ia_inventando_peca_e_ignorada():
     assert looks[0]["pecas"] == [1, 2]
 
 
+def test_pecas_de_sempre_entram_nos_2_looks(cliente):
+    a = _armario(cliente)
+    r = cliente.put("/ocasioes/faculdade/fixas", json={"pecas": [a["tenis"], a["short"]]})
+    assert [p["id"] for p in r.json()] == [a["tenis"], a["short"]]
+    for l in cliente.post("/looks/sugerir", json={"ocasiao": "faculdade"}).json():
+        ids = [p["id"] for p in l["pecas"]]
+        assert a["tenis"] in ids and a["short"] in ids and a["calca"] not in ids  # short ganha da calça
+    # em outra ocasião não vale
+    assert cliente.get("/ocasioes/festa/fixas").json() == []
+    assert cliente.put("/ocasioes/inventada/fixas", json={"pecas": []}).status_code == 404
+
+
+def test_nao_gostei_vira_regra(cliente):
+    _armario(cliente)
+    look = cliente.post("/looks/sugerir", json={"ocasiao": "faculdade"}).json()[0]
+    r = cliente.post(f"/looks/{look['id']}/nao-gostei", json={"texto": "decote grande não"})
+    assert r.json()["status"] == "descartado"
+    prefs = cliente.get("/preferencias").json()
+    assert [(p["texto"], p["contexto"]) for p in prefs] == [("decote grande não", "faculdade")]
+    assert cliente.delete(f"/preferencias/{prefs[0]['id']}").status_code == 204
+    assert cliente.get("/preferencias").json() == []
+
+
+def test_regras_e_fixas_vao_no_pedido():
+    pr = ia.prompt_looks([], "facul", "faculdade", None, None, ["evitar: vestido (quando: faculdade)"], [7, 9])
+    assert "vestido" in pr and "[7, 9]" in pr
 def test_prompt_imagem_look_usa_o_manequim_e_as_regras_dela():
     from app import ia
     assert ia.MANEQUIM.exists()

@@ -220,7 +220,7 @@ CAMPOS_ARMARIO = ("id", "papel", "tipo", "descricao_curta", "descricao_livre", "
 
 
 def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
-                 perfil: str | None, preferencias: list[str]) -> str:
+                 perfil: str | None, preferencias: list[str], fixas: list[int] = ()) -> str:
     pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
     linhas = []
     if pedido:
@@ -232,7 +232,11 @@ def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, c
     if perfil:
         linhas.append(f"Sobre ela: {perfil}")
     if preferencias:
-        linhas.append("Preferências dela (respeite sempre):\n" + "\n".join(f"- {p}" for p in preferencias))
+        linhas.append("REGRAS DELA (nunca quebre; valem mais que qualquer outra coisa):\n"
+                      + "\n".join(f"- {p}" for p in preferencias))
+    if fixas:
+        linhas.append(f"Nesta ocasião ela SEMPRE usa as peças {list(fixas)}: coloque todas elas nos 2 looks "
+                      "e monte o resto em volta delas.")
     return f"""Você é a estilista pessoal dela e monta looks SÓ com as peças do armário abaixo.
 
 {chr(10).join(linhas) or "Sem pedido específico: sugira looks bonitos para o dia a dia."}
@@ -245,7 +249,9 @@ Monte exatamente 2 looks DIFERENTES entre si (estilos ou peças principais difer
 - calçado se houver algum que combine;
 - camada_externa, bolsa e acessórios só se fizerem sentido para o pedido/clima;
 - nunca duas peças do mesmo papel, exceto acessórios;
-- combine cores, formalidade, clima e ocasião; prefira peças pouco usadas (campo usos) quando empatar.
+- só use peças cujo campo ocasioes combine com a ocasião pedida (ex.: nada de vestido longo ou decote grande para faculdade/estágio);
+- combine cores, formalidade, clima e ocasião; prefira peças pouco usadas (campo usos) quando empatar;
+- se o armário não tiver peças boas para isso, monte o melhor possível e diga na dica o que está faltando.
 
 Responda só JSON: {{"looks": [{{"pecas": [ids], "nome": "nome curto e simpático", "dica": "1 ou 2 frases: por que funciona e como usar (ex.: dobrar a barra, blusa por dentro)"}}, ...]}}"""
 
@@ -259,11 +265,15 @@ def _look_de_mentira(armario: list[dict], deslocamento: int) -> list[int]:
     return escolhidas
 
 
-def validar_looks(bruto: dict, armario: list[dict]) -> list[dict]:
+def validar_looks(bruto: dict, armario: list[dict], fixas: list[int] = ()) -> list[dict]:
     por_id = {p["id"]: p for p in armario}
+    fixas = [i for i in fixas if i in por_id]
     looks = []
     for l in (bruto.get("looks") or [])[:2]:
         ids, papeis = [], set()
+        for i in fixas:  # as peças de sempre entram primeiro e ganham do que a IA escolheu no mesmo lugar
+            ids.append(i)
+            papeis.add(por_id[i]["papel"])
         for i in l.get("pecas") or []:
             p = por_id.get(i if isinstance(i, int) else int(i) if str(i).isdigit() else -1)
             if p is None or p["id"] in ids or (p["papel"] != "acessorio" and p["papel"] in papeis):
@@ -279,18 +289,19 @@ def validar_looks(bruto: dict, armario: list[dict]) -> list[dict]:
 
 
 def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str | None = None,
-                  clima: str | None = None, perfil: str | None = None, preferencias: list[str] = ()) -> list[dict]:
+                  clima: str | None = None, perfil: str | None = None, preferencias: list[str] = (),
+                  fixas: list[int] = ()) -> list[dict]:
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
         return validar_looks({"looks": [
             {"pecas": _look_de_mentira(armario, 0), "nome": "Look de teste 1", "dica": "IA de mentira."},
             {"pecas": _look_de_mentira(armario, 1), "nome": "Look de teste 2", "dica": "IA de mentira."},
-        ]}, armario)
-    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias))
+        ]}, armario, fixas)
+    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias), list(fixas))
     r = _chamar(config.MODELO_FICHA, [{"text": prompt}],
                 {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "medium"}}, 180)
     try:
-        return validar_looks(json.loads(r["candidates"][0]["content"]["parts"][-1]["text"]), armario)
+        return validar_looks(json.loads(r["candidates"][0]["content"]["parts"][-1]["text"]), armario, fixas)
     except (KeyError, IndexError, json.JSONDecodeError) as e:
         raise ErroIA(f"resposta sem JSON válido: {e}") from e
 

@@ -34,6 +34,7 @@ export default function Raiz() {
         <Stack.Screen name="peca/[id]" options={{ title: 'Peça' }} />
         <Stack.Screen name="look/novo" options={{ title: 'Pedir look' }} />
         <Stack.Screen name="look/[id]" options={{ title: 'Look' }} />
+        <Stack.Screen name="regras" options={{ title: 'Suas regras' }} />
       </Stack>
     </>
   );
