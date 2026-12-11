@@ -31,10 +31,14 @@ def salvar_em(conteudo: bytes, pasta_rel: str, prefixo: str) -> str:
 
 
 COR_FUNDO = (242, 242, 242)  # #F2F2F2: o mesmo fundo em todas as fotos IA
-COR_FUNDO_LOOK = (239, 221, 225)  # #EFDDE1: rosado suave, escolhido por ela (11/12)
+COR_ROSA = (235, 203, 208)  # #EBCBD0: o rosa que ela escolheu para o fundo das peças e dos looks (11/12)
+COR_FUNDO_LOOK = COR_ROSA
+COR_FUNDO_PECA = COR_ROSA  # a IA gera em #F2F2F2 (que ela acerta); o servidor troca pelo rosa
 
 
-def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO, rosado: bool = False) -> Image.Image:
+def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO, rosado: bool = False,
+                     pintar: tuple[int, int, int] | None = None) -> Image.Image:
+    """`pintar`: cor que entra no lugar do fundo (ex.: o rosa das peças); sem ela, o próprio `cor`."""
     """Deixa o fundo da foto IA exatamente #F2F2F2.
 
     A IA entrega fundos levemente diferentes (mais bege, mais branco). Aqui:
@@ -88,10 +92,13 @@ def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO, ro
     if rosado:
         mascara = ImageChops.lighter(mascara, rosado_solto)
     mascara = mascara.filter(ImageFilter.GaussianBlur(1.5))
+    if pintar:
+        fundo = Image.new("RGB", img.size, pintar)
     return Image.composite(fundo, img, mascara)
 
 
-def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int]) -> Image.Image:
+def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int], sombra: str = "pes") -> Image.Image:
+    """sombra: "pes" (look: elipse embaixo dos pés) ou "atras" (peça: sombra suave logo atrás dela)."""
     """Troca o fundo chroma key (verde ou magenta) pela cor dos looks, sem manchas, e põe uma sombra suave aos pés.
 
     A IA não acerta um tom pastel uniforme, mas acerta um verde/magenta chapado; o recorte por cor é exato.
@@ -115,7 +122,12 @@ def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int])
 
     fundo = Image.new("RGB", img.size, cor)
     caixa = mascara_fig.point(lambda v: 255 if v > 128 else 0).getbbox()
-    if caixa:  # sombra suave e curta embaixo dos pés
+    if caixa and sombra == "atras":  # peça: sombra suave e difusa atrás, levemente para baixo
+        s = mascara_fig.point(lambda v: int(v * 0.45)).filter(ImageFilter.GaussianBlur(img.height * 0.015))
+        s = ImageChops.offset(s, 0, int(img.height * 0.012))
+        escuro = Image.new("RGB", img.size, tuple(int(c * 0.80) for c in cor))
+        fundo = Image.composite(escuro, fundo, s)
+    elif caixa:  # sombra suave e curta embaixo dos pés
         x0, _, x1, y1 = caixa
         sombra = Image.new("L", img.size, 0)
         larg = (x1 - x0) * 0.55

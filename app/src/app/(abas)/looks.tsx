@@ -54,7 +54,7 @@ export default function Looks() {
 
 const st = StyleSheet.create({
   celula: { width: '50%', padding: 4 },
-  foto: { aspectRatio: 3 / 4, borderRadius: 14, overflow: 'hidden', backgroundColor: cor.fundoSuave },
+  foto: { aspectRatio: 3 / 4, borderRadius: 14, overflow: 'hidden', backgroundColor: cor.fundoFoto },
   nome: { fontSize: 14, color: cor.texto, textAlign: 'center', marginTop: 4 },
   vazio: { padding: 24, color: cor.textoSuave, textAlign: 'center' },
 });

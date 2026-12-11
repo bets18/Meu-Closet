@@ -122,7 +122,7 @@ function EscolherPeca({ aberto, papelInicial, jaNoLook, aoEscolher, aoFechar }: 
 
 const st = StyleSheet.create({
   palco: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
-    backgroundColor: cor.fundoSuave, borderRadius: 16, paddingVertical: 12 },
+    backgroundColor: cor.fundoFoto, borderRadius: 16, paddingVertical: 12 },
   tirar: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13,
     backgroundColor: cor.texto, alignItems: 'center', justifyContent: 'center' },
   tirarTexto: { color: '#fff', fontSize: 13, fontWeight: '700' },

@@ -29,14 +29,14 @@ def test_a_peca_nao_some():
     assert max(r, g, b) < 160  # continua escura, não virou fundo
 
 
-def test_fundo_do_look_tem_cor_propria():
+def test_fundo_das_pecas_vira_rosa_sem_pintar_a_peca():
     from PIL import Image
-    from app.fotos import COR_FUNDO_LOOK, padronizar_fundo
-    img = Image.new("RGB", (300, 400), (236, 222, 226))
-    img.paste((250, 250, 250), (100, 100, 200, 300))  # manequim claro
-    out = padronizar_fundo(img, COR_FUNDO_LOOK)
-    assert out.getpixel((5, 5)) == COR_FUNDO_LOOK
-    assert min(out.getpixel((150, 200))) >= 235  # o manequim continua claro e se destaca
+    from app.fotos import COR_FUNDO_PECA, padronizar_fundo
+    img = Image.new("RGB", (300, 400), (240, 238, 236))  # a IA entrega quase #F2F2F2
+    img.paste((250, 250, 250), (100, 100, 200, 300))  # peça branca
+    out = padronizar_fundo(img, pintar=COR_FUNDO_PECA)
+    assert out.getpixel((5, 5)) == COR_FUNDO_PECA
+    assert min(out.getpixel((150, 200))) >= 245  # a peça continua branca (não fica rosada)
 
 
 def test_fundo_rosado_tira_manchas_sem_comer_peca_branca_nem_manequim():

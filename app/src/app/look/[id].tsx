@@ -86,6 +86,6 @@ const st = StyleSheet.create({
   sub: { fontSize: 13, color: cor.textoSuave, textAlign: 'center' },
   dica: { fontSize: 15, color: cor.texto },
   rotulo: { fontSize: 14, fontWeight: '600', color: cor.texto },
-  imagem: { width: '100%', aspectRatio: 3 / 4, borderRadius: 16, backgroundColor: cor.fundoSuave },
+  imagem: { width: '100%', aspectRatio: 3 / 4, borderRadius: 16, backgroundColor: cor.fundoFoto },
   centro: { alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
 });

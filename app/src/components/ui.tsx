@@ -92,7 +92,7 @@ export const s = StyleSheet.create({
   chip: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: cor.fundoSuave },
   chipAtivo: { backgroundColor: cor.destaque },
   chipTexto: { fontSize: 13, color: cor.texto },
-  foto: { backgroundColor: cor.fundoSuave, borderRadius: 12, overflow: 'hidden', aspectRatio: 3 / 4 },
+  foto: { backgroundColor: cor.fundoFoto, borderRadius: 12, overflow: 'hidden', aspectRatio: 3 / 4 },
   semIA: { position: 'absolute', bottom: 6, left: 6, right: 6, fontSize: 10, color: cor.textoSuave, textAlign: 'center',
     backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 6, paddingVertical: 2 },
   titulo: { fontSize: 24, fontWeight: '700', color: cor.texto },

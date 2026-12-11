@@ -13,7 +13,7 @@ import httpx
 from PIL import Image
 
 from . import config
-from .fotos import COR_FUNDO_LOOK, padronizar_fundo, trocar_fundo_chroma
+from .fotos import COR_FUNDO_LOOK, COR_FUNDO_PECA, padronizar_fundo, trocar_fundo_chroma
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -162,6 +162,7 @@ ENQUADRAMENTO_ROUPA ="Estilo manequim invisível (ghost mannequin), peça de fre
 
 
 def prompt_foto_ia(ficha: dict) -> str:
+    chave = chave_do_look([ficha])
     regras = [f"Mesma cor ({ficha.get('cor_principal')}), mesma estampa e mesmos detalhes da foto."]
     obs = (ficha.get("descricao_livre") or "").strip()
     if obs:
@@ -170,11 +171,6 @@ def prompt_foto_ia(ficha: dict) -> str:
     regras += ficha.get("regras_visuais") or []
     if ficha.get("comprimento") and ficha["comprimento"] != "nao_se_aplica":
         regras.append(f"Comprimento: {ficha['comprimento'].replace('_', ' ')}.")
-    if ficha.get("cor_principal") in CORES_CLARAS:
-        # peça clara some no fundo claro: reforça borda e sombra (o fundo continua o mesmo para todas)
-        regras.append("A peça é clara: destaque-a do fundo só com contorno nítido e uma sombra projetada um pouco "
-                      "mais marcada atrás dela. Não acrescente dobras, drapeados ou volume por causa disso. "
-                      "Não mude a cor da peça nem a do fundo.")
     # sem isso a IA "embeleza" a peça (mais volume, mais drapeado, barra dramática)
     regras.append("Fidelidade acima de tudo: mesmo formato, proporções, comprimento e volume da peça real da foto, "
                   "tecido assentado de forma natural. Não invente drapeados, babados, movimento ou detalhes que não "
@@ -185,7 +181,7 @@ def prompt_foto_ia(ficha: dict) -> str:
 REGRAS FIXAS (não quebre nenhuma):
 {numeradas}
 {len(regras)+1}. {ENQUADRAMENTO.get(ficha.get("papel"), ENQUADRAMENTO_ROUPA)}
-{len(regras)+2}. Fundo liso e uniforme cinza muito claro #F2F2F2 de ponta a ponta (sem degradê, sem chão, parede ou cenário), luz de estúdio difusa e frontal, só uma sombra suave e difusa logo atrás/embaixo da peça (nunca sombra dura ou comprida projetada para o lado), formato 3:4.
+{len(regras)+2}. Fundo CHROMA KEY {NOME_CHAVE[chave]} puro e chapado ({HEX_CHAVE[chave]}) de ponta a ponta, sem degradê, sem sombra, sem chão, parede ou cenário (o fundo é trocado depois). Luz de estúdio difusa e frontal na peça, sem reflexo da cor do fundo nela. Formato 3:4.
 {len(regras)+3}. Nada de pessoa, cabide, etiqueta ou texto."""
 
 
@@ -194,7 +190,7 @@ def gerar_foto_ia(foto: Path, ficha: dict, destino: Path) -> str:
     prompt = prompt_foto_ia(ficha)
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
-        fundo = Image.new("RGB", (900, 1200), "#F2F2F2")
+        fundo = Image.new("RGB", (900, 1200), COR_FUNDO_PECA)
         img = Image.open(foto).convert("RGB")
         img.thumbnail((760, 1060))
         fundo.paste(img, ((900 - img.width) // 2, (1200 - img.height) // 2))
@@ -206,7 +202,8 @@ def gerar_foto_ia(foto: Path, ficha: dict, destino: Path) -> str:
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
             img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
-            padronizar_fundo(img).save(destino, "JPEG", quality=90)
+            img.convert("RGB").save(destino.with_name(destino.stem + "_chroma.png"))
+            trocar_fundo_chroma(img, chave_do_look([ficha]), COR_FUNDO_PECA, sombra="atras").save(destino, "JPEG", quality=92)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")
 
@@ -377,6 +374,7 @@ def _regras_da_peca(p: dict) -> str:
 
 
 NOME_CHAVE = {"verde": "verde chroma", "magenta": "magenta"}
+HEX_CHAVE = {"verde": "#00B140", "magenta": "#FF00FF"}
 CORES_ROSADAS = {"vermelho", "vinho", "rosa", "rosa_claro", "lilas", "roxo", "multicolorido"}
 
 
@@ -445,6 +443,8 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
             img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
+            # guarda a original (fundo chroma): dá para trocar a cor do fundo depois sem gastar crédito
+            img.convert("RGB").save(destino.with_name(destino.stem + "_chroma.png"))
             trocar_fundo_chroma(img, chave_do_look(pecas), COR_FUNDO_LOOK).save(destino, "JPEG", quality=92)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")

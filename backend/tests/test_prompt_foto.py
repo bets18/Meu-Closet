@@ -16,11 +16,10 @@ def test_tenis_aparece_em_par_como_em_loja_e_roupa_com_manequim():
     assert "ghost mannequin" in blusa
 
 
-def test_peca_clara_ganha_reforco_de_sombra_mas_mesmo_fundo():
+def test_foto_da_peca_sai_em_chroma_e_peca_rosa_usa_verde():
     branca = ia.prompt_foto_ia({"cor_principal": "branco", "regras_visuais": []})
-    preta = ia.prompt_foto_ia({"cor_principal": "preto", "regras_visuais": []})
-    assert "A peça é clara" in branca and "A peça é clara" not in preta
-    assert "#F2F2F2" in branca and "#F2F2F2" in preta
+    rosa = ia.prompt_foto_ia({"cor_principal": "rosa", "regras_visuais": []})
+    assert "#FF00FF" in branca and "#00B140" in rosa
 
 
 def test_prompt_sem_observacao_nao_tem_linha_vazia():
