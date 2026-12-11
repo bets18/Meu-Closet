@@ -6,7 +6,29 @@ import { api, type Peca, type Vocabulario } from '@/lib/api';
 import { rotulo } from '@/lib/rotulos';
 import { cor } from '@/lib/tema';
 
-const DO_LADO = ['bolsa', 'acessorio']; // ficam numa coluna menor ao lado do corpo
+// Cada linha: peça do corpo no meio, com a peça "de apoio" ao lado (casaco à esquerda da blusa,
+// bolsa à direita da calça, acessórios à direita do calçado).
+type Linha = { esquerda: Peca[]; meio: Peca[]; direita: Peca[] };
+
+function montarLinhas(pecas: Peca[]): Linha[] {
+  const de = (...papeis: string[]) => pecas.filter((p) => papeis.includes(p.papel ?? ''));
+  const conhecidos = ['parte_de_cima', 'peca_unica', 'camada_externa', 'parte_de_baixo', 'bolsa', 'calcado', 'acessorio'];
+  const linhas: Linha[] = [
+    { esquerda: de('camada_externa'), meio: de('parte_de_cima', 'peca_unica'), direita: [] },
+    { esquerda: [], meio: de('parte_de_baixo'), direita: de('bolsa') },
+    { esquerda: [], meio: [...de('calcado'), ...pecas.filter((p) => !conhecidos.includes(p.papel ?? ''))],
+      direita: de('acessorio') },
+  ];
+  // linha sem peça no meio (ex.: vestido, sem calça): o que estava ao lado sobe para a linha de cima
+  for (let i = linhas.length - 1; i > 0; i--) {
+    if (!linhas[i].meio.length) {
+      linhas[i - 1].esquerda.push(...linhas[i].esquerda);
+      linhas[i - 1].direita.push(...linhas[i].direita);
+      linhas.splice(i, 1);
+    }
+  }
+  return linhas.filter((l) => l.meio.length || l.esquerda.length || l.direita.length);
+}
 
 /**
  * As peças do look uma em cima da outra (cima, baixo, pés), sem gerar imagem.
@@ -19,8 +41,8 @@ export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 150 }: {
   largura?: number;
 }) {
   const [escolhendo, setEscolhendo] = useState<{ papel?: string; trocar?: number } | null>(null);
-  const corpo = pecas.filter((p) => !DO_LADO.includes(p.papel ?? ''));
-  const lado = pecas.filter((p) => DO_LADO.includes(p.papel ?? ''));
+  const linhas = montarLinhas(pecas);
+  const lateral = largura * 0.5;
   const ids = pecas.map((p) => p.id);
 
   function escolheu(nova: Peca) {
@@ -30,12 +52,12 @@ export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 150 }: {
     setEscolhendo(null);
   }
 
-  const item = (p: Peca, w: number, sobrepor: boolean) => (
+  const item = (p: Peca, w: number) => (
     <Pressable
       key={p.id}
       disabled={!editando}
       onPress={() => setEscolhendo({ papel: p.papel ?? undefined, trocar: p.id })}
-      style={[{ width: w }, sobrepor && { marginTop: -w * 0.18 }]}>
+      style={{ width: w }}>
       <FotoPeca peca={p} modoIA semAviso estilo={{ width: w, backgroundColor: 'transparent' }} />
       {editando && (
         <>
@@ -51,8 +73,13 @@ export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 150 }: {
   return (
     <View>
       <View style={st.palco}>
-        <View style={{ alignItems: 'center' }}>{corpo.map((p, n) => item(p, largura, n > 0))}</View>
-        {lado.length > 0 && <View style={{ gap: 8 }}>{lado.map((p) => item(p, largura * 0.55, false))}</View>}
+        {linhas.map((l, n) => (
+          <View key={n} style={[st.linha, n > 0 && { marginTop: -largura * 0.12 }]}>
+            <View style={[st.lado, { width: lateral }]}>{l.esquerda.map((p) => item(p, lateral))}</View>
+            <View style={{ width: largura, alignItems: 'center' }}>{l.meio.map((p) => item(p, largura))}</View>
+            <View style={[st.lado, { width: lateral }]}>{l.direita.map((p) => item(p, lateral))}</View>
+          </View>
+        ))}
       </View>
       {editando && (
         <Botao titulo="+ Pôr outra peça" tipo="texto" onPress={() => setEscolhendo({})} />
@@ -121,8 +148,9 @@ function EscolherPeca({ aberto, papelInicial, jaNoLook, aoEscolher, aoFechar }: 
 }
 
 const st = StyleSheet.create({
-  palco: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
-    backgroundColor: cor.fundoFoto, borderRadius: 16, paddingVertical: 12 },
+  palco: { alignItems: 'center', backgroundColor: cor.fundoFoto, borderRadius: 16, paddingVertical: 12 },
+  linha: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  lado: { gap: 6, alignItems: 'center' },
   tirar: { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13,
     backgroundColor: cor.texto, alignItems: 'center', justifyContent: 'center' },
   tirarTexto: { color: '#fff', fontSize: 13, fontWeight: '700' },
