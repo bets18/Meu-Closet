@@ -5,7 +5,8 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 
 import { LookEmpilhado } from '@/components/look';
 import { Botao, Escolha } from '@/components/ui';
-import { api, type Look, type Vocabulario } from '@/lib/api';
+import { api, type Look, type Peca, type Vocabulario } from '@/lib/api';
+import { rotulo } from '@/lib/rotulos';
 import { cor } from '@/lib/tema';
 
 // Pedir look: a IA mostra 2 opções montadas com as peças (sem gastar imagem).
@@ -19,10 +20,44 @@ export default function NovoLook() {
   const [editando, setEditando] = useState<number | null>(null);
   const [pensando, setPensando] = useState(false);
   const [aprovando, setAprovando] = useState<number | null>(null);
+  const [fixas, setFixas] = useState<Peca[]>([]);
+  const [editandoFixas, setEditandoFixas] = useState(false);
+  const [motivo, setMotivo] = useState<{ id: number; texto: string } | null>(null);
+  const [regras, setRegras] = useState(0);
   const alturaCabecalho = useHeaderHeight();
   const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
 
-  useEffect(() => { api.vocabulario().then(setVocab).catch(() => {}); }, []);
+  useEffect(() => {
+    api.vocabulario().then(setVocab).catch(() => {});
+    api.preferencias().then((p) => setRegras(p.length)).catch(() => {});
+  }, []);
+
+  // peças de sempre da ocasião escolhida (ex.: bolsa e tênis da faculdade)
+  useEffect(() => {
+    let vivo = true;
+    (ocasiao ? api.fixas(ocasiao) : Promise.resolve([])).then((f) => vivo && setFixas(f)).catch(() => {});
+    return () => { vivo = false; };
+  }, [ocasiao]);
+
+  async function trocarFixas(ids: number[]) {
+    if (!ocasiao) return;
+    try {
+      setFixas(await api.trocarFixas(ocasiao, ids));
+    } catch (e: any) {
+      Alert.alert('Não deu para salvar', e.message);
+    }
+  }
+
+  async function naoGostei(look: Look, texto: string) {
+    try {
+      await api.naoGostei(look.id, texto);
+      setLooks((ls) => ls.filter((l) => l.id !== look.id));
+      if (texto.trim()) setRegras((n) => n + 1);
+      setMotivo(null);
+    } catch (e: any) {
+      Alert.alert('Não deu para salvar', e.message);
+    }
+  }
 
   async function sugerir() {
     setPensando(true);
@@ -76,12 +111,31 @@ export default function NovoLook() {
           <>
             <Text style={st.rotulo}>Ocasião</Text>
             <Escolha opcoes={vocab.ocasioes} valor={ocasiao} onChange={setOcasiao} />
+            {ocasiao && (
+              <View style={st.fixas}>
+                <View style={st.cabeca}>
+                  <Text style={[st.rotulo, { flex: 1 }]}>
+                    {fixas.length ? `Peças de sempre (${rotulo(ocasiao)}):` : `Tem peça que você sempre usa (${rotulo(ocasiao)})? Toque no ✎`}
+                  </Text>
+                  <Pressable hitSlop={10} onPress={() => setEditandoFixas(!editandoFixas)}
+                    style={[st.caneta, editandoFixas && { backgroundColor: cor.destaque }]}>
+                    <Text style={[st.canetaTexto, editandoFixas && { color: '#fff' }]}>{editandoFixas ? 'Pronto' : '✎'}</Text>
+                  </Pressable>
+                </View>
+                {(fixas.length > 0 || editandoFixas) && (
+                  <LookEmpilhado pecas={fixas} editando={editandoFixas} aoTrocar={trocarFixas} largura={80} />
+                )}
+              </View>
+            )}
             <Text style={st.rotulo}>Clima</Text>
             <Escolha opcoes={vocab.climas} valor={clima} onChange={setClima} />
           </>
         )}
         <Botao titulo={looks.length ? 'Sugerir outros 2' : 'Sugerir 2 looks'} carregando={pensando} onPress={sugerir} />
         {pensando && <Text style={st.sub}>A estilista está olhando o seu armário…</Text>}
+        <Pressable onPress={() => router.push('/regras')}>
+          <Text style={st.link}>Suas regras para a estilista ({regras}) ›</Text>
+        </Pressable>
 
         {looks.map((l, n) => (
           <View key={l.id} style={st.cartao}>
@@ -97,6 +151,23 @@ export default function NovoLook() {
             <LookEmpilhado pecas={l.pecas} editando={editando === l.id} aoTrocar={(ids) => trocar(l, ids)} />
             <Botao titulo="Aprovar este look" carregando={aprovando === l.id} desativado={aprovando !== null}
               onPress={() => aprovar(l)} />
+            {motivo?.id === l.id ? (
+              <View style={{ gap: 8 }}>
+                <TextInput
+                  style={st.caixa}
+                  value={motivo.texto}
+                  onChangeText={(texto) => setMotivo({ id: l.id, texto })}
+                  placeholder="O que não combinou? ex.: vestido não é pra faculdade; esse top tem muito decote"
+                  placeholderTextColor={cor.textoSuave}
+                  multiline
+                  autoFocus
+                />
+                <Text style={st.sub}>Vira uma regra: a estilista não repete isso.</Text>
+                <Botao titulo="Descartar e lembrar" tipo="contorno" onPress={() => naoGostei(l, motivo.texto)} />
+              </View>
+            ) : (
+              <Botao titulo="Não gostei" tipo="texto" onPress={() => setMotivo({ id: l.id, texto: '' })} />
+            )}
           </View>
         ))}
       </ScrollView>
@@ -113,5 +184,7 @@ const st = StyleSheet.create({
   nome: { fontSize: 17, fontWeight: '700', color: cor.texto, flex: 1 },
   caneta: { minWidth: 36, height: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: cor.fundoSuave,
     alignItems: 'center', justifyContent: 'center' },
+  fixas: { gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: cor.borda },
+  link: { fontSize: 14, color: cor.destaque, textAlign: 'center', paddingVertical: 4 },
   canetaTexto: { fontSize: 16, color: cor.destaque, fontWeight: '600' },
 });

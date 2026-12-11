@@ -72,6 +72,8 @@ export type Look = {
   pecas: Peca[];
 };
 
+export type Preferencia = { id: number; texto: string; forca: 'nunca' | 'evitar' | 'prefiro'; contexto: string | null };
+
 export type Lote = {
   lote: string;
   total: number;
@@ -134,6 +136,7 @@ async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
     } catch {}
     throw new Error(msg);
   }
+  if (r.status === 204) return undefined as T;
   return r.json() as Promise<T>;
 }
 
@@ -195,6 +198,16 @@ export const api = {
   trocarPecasLook: (id: number, pecas: number[]) =>
     chamar<Look>(`/looks/${id}/pecas`, { method: 'PUT', body: JSON.stringify({ pecas }) }),
   aprovarLook: (id: number) => chamar<Look>(`/looks/${id}/aprovar`, { method: 'POST' }),
+  naoGostei: (id: number, texto: string) =>
+    chamar<Look>(`/looks/${id}/nao-gostei`, { method: 'POST', body: JSON.stringify({ texto }) }),
+  preferencias: () => chamar<Preferencia[]>('/preferencias'),
+  criarPreferencia: (p: Omit<Preferencia, 'id'>) =>
+    chamar<Preferencia>('/preferencias', { method: 'POST', body: JSON.stringify(p) }),
+  apagarPreferencia: (id: number) => chamar<void>(`/preferencias/${id}`, { method: 'DELETE' }),
+  /** peças que entram em todo look dessa ocasião (ex.: bolsa e tênis da faculdade) */
+  fixas: (ocasiao: string) => chamar<Peca[]>(`/ocasioes/${ocasiao}/fixas`),
+  trocarFixas: (ocasiao: string, pecas: number[]) =>
+    chamar<Peca[]>(`/ocasioes/${ocasiao}/fixas`, { method: 'PUT', body: JSON.stringify({ pecas }) }),
   descartarLook: (id: number) => chamar<Look>(`/looks/${id}/descartar`, { method: 'POST' }),
   /** 'mesma' arquiva a peça `id` (a repetida). */
   decidirSemelhanca: (id: number, outra: number, decisao: 'mesma' | 'parecidas' | 'diferentes') =>

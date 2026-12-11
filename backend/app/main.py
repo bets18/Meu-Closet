@@ -399,12 +399,14 @@ def sugerir_looks(p: PedidoLook):
         armario = [db.linha_para_dict(r) for r in c.execute(
             SELECT_PECA + " WHERE p.status='ativa' AND p.nunca_sugerir=0 ORDER BY p.id")]
         perfil = c.execute("SELECT texto FROM perfil WHERE id=1").fetchone()
-        prefs = [f"{r['forca']}: {r['texto']}" + (f" ({r['contexto']})" if r["contexto"] else "")
+        prefs = [f"{r['forca']}: {r['texto']}" + (f" (quando: {r['contexto']})" if r["contexto"] else "")
                  for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
+        fixas = _fixas(c, p.ocasiao) if p.ocasiao else []
     if len(armario) < 2:
         raise HTTPException(409, "confirme algumas peças no armário antes de pedir looks")
     try:
-        looks = ia.sugerir_looks(armario, p.pedido, p.ocasiao, p.clima, perfil[0] if perfil else None, prefs)
+        looks = ia.sugerir_looks(armario, p.pedido, p.ocasiao, p.clima, perfil[0] if perfil else None, prefs,
+                                 [i for i in fixas if any(a["id"] == i for a in armario)])
     except ia.ErroIA as e:
         raise HTTPException(502, f"a IA não conseguiu montar os looks: {e}") from e
     with db.conectar() as c:
@@ -466,3 +468,85 @@ def descartar_look(look_id: int):
         buscar_look(c, look_id)
         c.execute("UPDATE looks SET status='descartado' WHERE id=?", (look_id,))
         return buscar_look(c, look_id)
+
+
+class Feedback(BaseModel):
+    texto: str
+
+
+@app.post("/looks/{look_id}/nao-gostei", dependencies=auth)
+def nao_gostei(look_id: int, f: Feedback):
+    """Descarta o look e guarda o motivo como regra para as próximas sugestões."""
+    texto = f.texto.strip()
+    with db.conectar() as c:
+        look = buscar_look(c, look_id)
+        c.execute("UPDATE looks SET status='descartado' WHERE id=?", (look_id,))
+        if texto:
+            pecas = ", ".join(p.get("descricao_curta") or p.get("tipo") or "" for p in look["pecas"])
+            cur = c.execute("INSERT INTO feedback (look_id, tipo, texto) VALUES (?, 'nao_gostei', ?)",
+                            (look_id, f"{texto} [look: {pecas}]"))
+            c.execute("INSERT INTO preferencias (texto, forca, contexto, feedback_id) VALUES (?, 'evitar', ?, ?)",
+                      (texto, look["ocasiao"] or look["pedido_texto"], cur.lastrowid))
+        return buscar_look(c, look_id)
+
+
+# ---------------- suas regras ----------------
+class Preferencia(BaseModel):
+    texto: str
+    forca: Literal["nunca", "evitar", "prefiro"] = "evitar"
+    contexto: str | None = None
+
+
+@app.get("/preferencias", dependencies=auth)
+def listar_preferencias():
+    with db.conectar() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM preferencias WHERE ativa=1 ORDER BY id DESC")]
+
+
+@app.post("/preferencias", dependencies=auth, status_code=201)
+def criar_preferencia(p: Preferencia):
+    if not p.texto.strip():
+        raise HTTPException(422, "escreva a regra")
+    with db.conectar() as c:
+        cur = c.execute("INSERT INTO preferencias (texto, forca, contexto) VALUES (?,?,?)",
+                        (p.texto.strip(), p.forca, (p.contexto or "").strip() or None))
+        return dict(c.execute("SELECT * FROM preferencias WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+@app.delete("/preferencias/{pref_id}", dependencies=auth, status_code=204)
+def apagar_preferencia(pref_id: int):
+    with db.conectar() as c:
+        c.execute("UPDATE preferencias SET ativa=0 WHERE id=?", (pref_id,))
+
+
+# ---------------- peças de sempre por ocasião ----------------
+def _ocasiao_id(c, codigo: str, criar: bool = False) -> int | None:
+    if codigo not in VOCAB["ocasioes"]:
+        raise HTTPException(404, "ocasião desconhecida")
+    r = c.execute("SELECT id FROM ocasioes WHERE nome=?", (codigo,)).fetchone()
+    if r:
+        return r[0]
+    return c.execute("INSERT INTO ocasioes (nome) VALUES (?)", (codigo,)).lastrowid if criar else None
+
+
+def _fixas(c, codigo: str) -> list[int]:
+    oid = _ocasiao_id(c, codigo)
+    return [r[0] for r in c.execute("SELECT peca_id FROM ocasiao_pecas_fixas WHERE ocasiao_id=?", (oid,))] if oid else []
+
+
+@app.get("/ocasioes/{codigo}/fixas", dependencies=auth)
+def ver_fixas(codigo: str):
+    with db.conectar() as c:
+        return [buscar_peca(c, i) for i in _fixas(c, codigo)]
+
+
+@app.put("/ocasioes/{codigo}/fixas", dependencies=auth)
+def trocar_fixas(codigo: str, b: PecasLook):
+    """'Na faculdade eu sempre uso esta bolsa e este tênis': entram em todo look dessa ocasião."""
+    with db.conectar() as c:
+        oid = _ocasiao_id(c, codigo, criar=True)
+        c.execute("DELETE FROM ocasiao_pecas_fixas WHERE ocasiao_id=?", (oid,))
+        for i in dict.fromkeys(b.pecas):
+            buscar_peca(c, i)
+            c.execute("INSERT INTO ocasiao_pecas_fixas (ocasiao_id, peca_id) VALUES (?,?)", (oid, i))
+        return [buscar_peca(c, i) for i in _fixas(c, codigo)]
