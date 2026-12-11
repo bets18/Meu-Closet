@@ -31,9 +31,10 @@ def salvar_em(conteudo: bytes, pasta_rel: str, prefixo: str) -> str:
 
 
 COR_FUNDO = (242, 242, 242)  # #F2F2F2: o mesmo fundo em todas as fotos IA
+COR_FUNDO_LOOK = (214, 207, 198)  # #D6CFC6: greige de estúdio; o manequim claro se destaca nele
 
 
-def padronizar_fundo(img: Image.Image) -> Image.Image:
+def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO) -> Image.Image:
     """Deixa o fundo da foto IA exatamente #F2F2F2.
 
     A IA entrega fundos levemente diferentes (mais bege, mais branco). Aqui:
@@ -51,11 +52,11 @@ def padronizar_fundo(img: Image.Image) -> Image.Image:
         borda.paste(f, (x, 0))
         x += f.width
     medianas = ImageStat.Stat(borda).median
-    ganhos = [min(1.15, max(0.85, alvo / max(1, med))) for alvo, med in zip(COR_FUNDO, medianas)]
+    ganhos = [min(1.15, max(0.85, alvo / max(1, med))) for alvo, med in zip(cor, medianas)]
     canais = [c.point(lambda v, g=g: min(255, round(v * g))) for c, g in zip(img.split(), ganhos)]
     img = Image.merge("RGB", canais)
 
-    fundo = Image.new("RGB", img.size, COR_FUNDO)
+    fundo = Image.new("RGB", img.size, cor)
     dif = ImageChops.difference(img, fundo).split()
     maior = ImageChops.lighter(ImageChops.lighter(dif[0], dif[1]), dif[2])
     perto = maior.point(lambda v: 255 if v <= 8 else 0)

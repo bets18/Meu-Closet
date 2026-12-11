@@ -13,7 +13,7 @@ import httpx
 from PIL import Image
 
 from . import config
-from .fotos import padronizar_fundo
+from .fotos import COR_FUNDO_LOOK, padronizar_fundo
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -388,7 +388,10 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
         "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
         "mesma cor, estampa, tecido, comprimento, amarração e detalhes. Não invente nem troque nada.",
         *REGRAS_DELA,
-        "Corpo inteiro da cabeça aos pés, centralizado. Fundo liso cinza muito claro #F2F2F2, sem chão, parede ou cenário. Formato 3:4.",
+        "Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
+        "Fundo de estúdio liso e uniforme em tom greige (bege-acinzentado médio) #D6CFC6 de ponta a ponta, sem degradê, "
+        "sem parede, cenário ou linha de chão. Luz de estúdio com leve luz de recorte nas bordas para o manequim e as roupas "
+        "se destacarem bem do fundo, e uma sombra suave e curta no chão, aos pés.",
     ]
     fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
     return f"""Foto de moda do look abaixo, vestido no manequim da primeira imagem.
@@ -410,7 +413,7 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
     destino.parent.mkdir(parents=True, exist_ok=True)
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
-        fundo = Image.new("RGB", (900, 1200), "#F2F2F2")
+        fundo = Image.new("RGB", (900, 1200), COR_FUNDO_LOOK)
         altura = 1200 // max(1, len(fotos))
         for n, f in enumerate(fotos):
             img = Image.open(f).convert("RGB")
@@ -424,6 +427,6 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
             img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
-            padronizar_fundo(img).save(destino, "JPEG", quality=90)
+            padronizar_fundo(img, COR_FUNDO_LOOK).save(destino, "JPEG", quality=90)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")
