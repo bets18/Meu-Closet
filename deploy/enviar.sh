@@ -18,7 +18,12 @@ scp -i "$CHAVE" backend/.env "ubuntu@$IP:guarda-roupa/backend/.env"   # a chave 
 
 if [ "$COM_DADOS" = "--com-dados" ]; then
   $SSH "sudo systemctl stop guarda-roupa 2>/dev/null || true"
-  tar -czf /tmp/gr_dados.tgz -C backend dados
+  # cópia consistente mesmo com o servidor do notebook ligado: backup do SQLite + as fotos
+  rm -rf /tmp/gr_snap && mkdir -p /tmp/gr_snap/dados
+  cp -r backend/dados/fotos /tmp/gr_snap/dados/
+  backend/.venv/Scripts/python -c "import sqlite3,sys; a=sqlite3.connect(sys.argv[1]); b=sqlite3.connect(sys.argv[2]); a.backup(b); b.close()" \
+    backend/dados/guarda_roupa.db "$(cygpath -w /tmp/gr_snap/dados/guarda_roupa.db 2>/dev/null || echo /tmp/gr_snap/dados/guarda_roupa.db)"
+  tar -czf /tmp/gr_dados.tgz -C /tmp/gr_snap dados && rm -rf /tmp/gr_snap
   scp -i "$CHAVE" /tmp/gr_dados.tgz "ubuntu@$IP:/tmp/"
   $SSH "tar -xzf /tmp/gr_dados.tgz -C ~/guarda-roupa/backend && rm /tmp/gr_dados.tgz"
   rm /tmp/gr_dados.tgz
