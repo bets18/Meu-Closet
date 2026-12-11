@@ -73,7 +73,7 @@ export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 150 }: {
     <View>
       <View style={st.palco}>
         {linhas.map((l, n) => (
-          <View key={n} style={[st.linha, n > 0 && { marginTop: -largura * 0.08 }]}>
+          <View key={n} style={st.linha}>
             <View style={{ width: largura, alignItems: 'center' }}>{l.meio.map((p) => item(p, largura))}</View>
             {temLado && (
               <View style={[st.lado, { width: lateral }]}>

@@ -69,7 +69,7 @@ export function FotoPeca({ peca, modoIA, estilo, semAviso }: { peca: Peca; modoI
       <Image
         source={fonteFoto(usarIA ? peca.foto_ia : peca.foto_original)}
         style={StyleSheet.absoluteFill}
-        contentFit={usarIA ? 'cover' : 'cover'}
+        contentFit={usarIA ? 'contain' : 'cover'}
         transition={150}
       />
       {modoIA && !usarIA && !semAviso && peca.status !== 'processando' && (
