@@ -63,3 +63,13 @@ def test_ia_inventando_peca_e_ignorada():
                {"id": 3, "papel": "parte_de_cima"}]
     looks = ia.validar_looks({"looks": [{"pecas": [1, 99, 3, 2, "2"], "nome": "x"}]}, armario)
     assert looks[0]["pecas"] == [1, 2]
+
+
+def test_prompt_imagem_look_usa_o_manequim_e_as_regras_dela():
+    from app import ia
+    assert ia.MANEQUIM.exists()
+    p = ia.prompt_imagem_look([{"descricao_curta": "calça jeans clara", "papel": "parte_de_baixo",
+                                "comprimento": "longo", "descricao_livre": "larga e baixa"}])
+    assert "PRIMEIRA imagem é o manequim" in p
+    assert "cobre a parte de cima do calçado" in p
+    assert "larga e baixa" in p and "PARTE LIVRE" in p

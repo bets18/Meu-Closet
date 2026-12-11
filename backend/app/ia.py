@@ -295,20 +295,48 @@ def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str |
         raise ErroIA(f"resposta sem JSON válido: {e}") from e
 
 
-def prompt_imagem_look(pecas: list[dict]) -> str:
-    itens = "\n".join(f"{n}. {p.get('descricao_curta') or p.get('tipo')} ({p.get('papel')})"
-                      for n, p in enumerate(pecas, 1))
-    return f"""Foto de catálogo de moda: um look completo vestido num manequim de loja de corpo inteiro, branco fosco, sem rosto e sem cabelo, em pé, de frente.
+MANEQUIM = Path(__file__).parent / "assets" / "manequim_v2.jpg"  # o manequim que ela aprovou (09/12)
 
-As imagens anexas são as peças, na mesma ordem desta lista. Vista o manequim com TODAS elas e mais nada:
+# Jeito de vestir dela: vale para todo look (perfil e correções de 09/12).
+REGRAS_DELA = [
+    "Calças sempre compridas e por cima do tênis: a barra cobre a parte de cima do calçado.",
+    "Blusa sempre por fora da calça ou da saia, nunca por dentro.",
+    "Salto só com vestido ou saia, nunca com calça.",
+]
+
+
+def _regras_da_peca(p: dict) -> str:
+    nome = p.get("descricao_curta") or p.get("tipo")
+    det = []
+    if p.get("comprimento") and p["comprimento"] != "nao_se_aplica":
+        det.append(f"comprimento {p['comprimento'].replace('_', ' ')}")
+    det += p.get("regras_visuais") or []
+    if p.get("descricao_livre"):
+        det.append(f"a dona avisou: {p['descricao_livre']}")
+    return f"{nome}" + (f" ({'; '.join(det)})" if det else "")
+
+
+def prompt_imagem_look(pecas: list[dict]) -> str:
+    itens = "\n".join(f"{n}. {_regras_da_peca(p)}" for n, p in enumerate(pecas, 2))
+    regras = [
+        "A PRIMEIRA imagem é o manequim: use exatamente esse corpo (petite, 1,47 m, curvilíneo, busto médio-grande, "
+        "quadril largo, coxas cheias). Mesmas proporções, sem rosto e sem cabelo. Não deixe mais magro nem mais alto.",
+        "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
+        "mesma cor, estampa, tecido, comprimento, amarração e detalhes. Não invente nem troque nada.",
+        *REGRAS_DELA,
+        "Corpo inteiro da cabeça aos pés, centralizado. Fundo liso cinza muito claro #F2F2F2, sem chão, parede ou cenário. Formato 3:4.",
+    ]
+    fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
+    return f"""Foto de moda do look abaixo, vestido no manequim da primeira imagem.
+
+REGRAS FIXAS (não quebre nenhuma):
+{fixas}
+
+PEÇAS (imagem 2 em diante):
 {itens}
 
-REGRAS FIXAS:
-1. Cada peça igual à foto dela: mesma cor, estampa, tecido, comprimento, caimento e detalhes. Não invente nem troque nada.
-2. Peças vestidas de forma natural e realista (parte de cima por cima da de baixo, calçado nos pés, bolsa no ombro ou na mão).
-3. Corpo inteiro aparecendo, da cabeça aos pés, centralizado.
-4. Fundo liso cinza muito claro #F2F2F2 de ponta a ponta, sem chão, parede ou cenário; luz de estúdio difusa e frontal; só sombra suave embaixo dos pés. Formato 3:4.
-5. Nada de pessoa real, texto ou etiqueta."""
+PARTE LIVRE (aqui você pode criar):
+Pose dinâmica e descolada, com movimento, como editorial de moda jovem (andando, peso numa perna, mão no bolso ou no cabelo). Detalhes de styling são bem-vindos, como a jaqueta caindo no ombro ou a manga dobrada, desde que não mudem as peças. Luz de estúdio suave."""
 
 
 def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path) -> str:
@@ -325,7 +353,7 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path) -> st
             fundo.paste(img, ((900 - img.width) // 2, n * altura + 5))
         fundo.save(destino, "JPEG", quality=88)
         return prompt
-    r = _chamar(config.MODELO_IMAGEM, [_imagem(f) for f in fotos] + [{"text": prompt}],
+    r = _chamar(config.MODELO_IMAGEM, [_imagem(MANEQUIM)] + [_imagem(f) for f in fotos] + [{"text": prompt}],
                 {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")
