@@ -130,3 +130,35 @@ def test_prompt_imagem_look_usa_o_manequim_e_as_regras_dela():
     assert "PRIMEIRA imagem é o manequim" in p
     assert "cobre a parte de cima do calçado" in p and "amassadinho" in p
     assert "larga e baixa" in p and "PARTE LIVRE" in p and "DE FRENTE" in p and "descolada" in p
+
+
+def test_ajustar_guarda_versoes_e_volta(cliente):
+    _armario(cliente)
+    look = cliente.post("/looks/sugerir", json={}).json()[0]
+    lid = look["id"]
+    assert cliente.post(f"/looks/{lid}/ajustar", json={"texto": "x"}).status_code == 409  # ainda sem imagem
+    cliente.post(f"/looks/{lid}/aprovar")
+    esperar(lambda: cliente.get(f"/looks/{lid}").json()["imagem_status"] == "pronta")
+    v1 = cliente.get(f"/looks/{lid}").json()["imagem"]
+    assert cliente.post(f"/looks/{lid}/ajustar", json={"texto": "  "}).status_code == 422
+    r = cliente.post(f"/looks/{lid}/ajustar", json={"texto": "deixe a jaqueta aberta"})
+    assert r.status_code == 200, r.text
+    esperar(lambda: cliente.get(f"/looks/{lid}").json()["imagem_status"] == "pronta")
+    l = cliente.get(f"/looks/{lid}").json()
+    assert l["imagem"] != v1 and len(l["versoes"]) == 2
+    assert l["versoes"][1]["ajuste_texto"] == "deixe a jaqueta aberta" and l["versoes"][1]["atual"] == 1
+    # gerar de novo: do zero, sem texto de ajuste
+    cliente.post(f"/looks/{lid}/refazer-imagem")
+    esperar(lambda: len(cliente.get(f"/looks/{lid}").json()["versoes"]) == 3
+            and cliente.get(f"/looks/{lid}").json()["imagem_status"] == "pronta")
+    assert cliente.get(f"/looks/{lid}").json()["versoes"][2]["ajuste_texto"] is None
+    # voltar para a primeira, sem gastar crédito
+    primeira = l["versoes"][0]["id"]
+    l = cliente.post(f"/looks/{lid}/versoes/{primeira}/usar").json()
+    assert l["imagem"] == v1 and [v["atual"] for v in l["versoes"]] == [1, 0, 0]
+
+
+def test_prompt_de_ajuste_muda_so_o_pedido():
+    p = ia.prompt_ajuste_look([{"tipo": "calca", "papel": "parte_de_baixo", "cor_principal": "azul"}], "tire a bolsa")
+    assert "PEDIDO DELA: tire a bolsa" in p and "Mude SÓ isso" in p
+    assert "CHROMA KEY" in p and ia.REGRAS_DELA[0] in p  # regras fixas de sempre continuam

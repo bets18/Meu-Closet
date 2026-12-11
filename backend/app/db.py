@@ -26,6 +26,7 @@ MIGRACOES = [
     "ALTER TABLE looks ADD COLUMN ocasiao TEXT",
     "ALTER TABLE looks ADD COLUMN imagem_status TEXT",  # NULL (não pedida), pendente, pronta, erro
     "ALTER TABLE looks ADD COLUMN imagem_erro TEXT",
+    "ALTER TABLE looks ADD COLUMN imagem_ajuste TEXT",  # pedido de ajuste esperando na fila (NULL: gerar do zero)
 ]
 
 

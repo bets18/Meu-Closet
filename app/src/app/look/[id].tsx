@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { LookEmpilhado } from '@/components/look';
 import { Botao } from '@/components/ui';
@@ -15,6 +15,9 @@ export default function VerLook() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [look, setLook] = useState<Look | null>(null);
   const [erro, setErro] = useState('');
+  const [ajustando, setAjustando] = useState(false);
+  const [pedido, setPedido] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alturaCabecalho = useHeaderHeight();
   const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
@@ -36,11 +39,31 @@ export default function VerLook() {
   }, [carregar]));
 
   function refazer() {
-    Alert.alert('Refazer a imagem?', 'Gasta crédito do Gemini (uns US$ 0,04).', [
+    Alert.alert('Gerar de novo?', 'Faz a imagem do zero (pose nova). A atual fica guardada nas versões. '
+      + 'Gasta crédito do Gemini (uns US$ 0,04).', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Refazer', onPress: () => api.refazerImagemLook(Number(id)).then(carregar)
+      { text: 'Gerar de novo', onPress: () => api.refazerImagemLook(Number(id)).then(carregar)
         .catch((e) => Alert.alert('Não deu', e.message)) },
     ]);
+  }
+
+  async function ajustar() {
+    if (!pedido.trim()) return;
+    setEnviando(true);
+    try {
+      await api.ajustarLook(Number(id), pedido.trim());
+      setPedido('');
+      setAjustando(false);
+      carregar();
+    } catch (e: any) {
+      Alert.alert('Não deu', e.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  function usarVersao(imagem: number) {
+    api.usarVersaoLook(Number(id), imagem).then(setLook).catch((e) => Alert.alert('Não deu', e.message));
   }
 
   if (!look) return <Text style={[st.sub, { padding: 24, marginTop: topo }]}>{erro || 'Carregando…'}</Text>;
@@ -64,16 +87,58 @@ export default function VerLook() {
       ) : (
         <View style={[st.imagem, st.centro]}>
           <ActivityIndicator color={cor.destaque} />
-          <Text style={st.sub}>Vestindo o manequim… (leva uns 30 segundos)</Text>
+          <Text style={st.sub}>
+            {look.versoes.length ? 'Ajustando a imagem…' : 'Vestindo o manequim…'} (leva uns 30 segundos)
+          </Text>
         </View>
       )}
 
-      {look.imagem_status === 'pronta' && (
+      {look.imagem_status === 'pronta' && !ajustando && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Botao titulo="Refazer imagem" tipo="contorno" estilo={{ flex: 1 }} onPress={refazer} />
-          <Botao titulo="Meu manequim" tipo="texto" onPress={() => router.push('/manequim')} />
+          <Botao titulo="Ajustar" estilo={{ flex: 1 }} onPress={() => setAjustando(true)} />
+          <Botao titulo="Gerar de novo" tipo="contorno" estilo={{ flex: 1 }} onPress={refazer} />
         </View>
       )}
+      {look.imagem_status === 'pronta' && ajustando && (
+        <View style={st.caixa}>
+          <Text style={st.rotulo}>O que mudar?</Text>
+          <Text style={st.ajuda}>Só isso muda, o resto fica igual. Dá para falar pelo microfone do teclado.</Text>
+          <TextInput
+            style={st.entrada}
+            value={pedido}
+            onChangeText={setPedido}
+            placeholder="ex.: deixa a jaqueta aberta"
+            placeholderTextColor={cor.textoSuave}
+            multiline
+            autoFocus
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Botao titulo="Ajustar (US$ 0,04)" estilo={{ flex: 1 }} carregando={enviando}
+              desativado={!pedido.trim()} onPress={ajustar} />
+            <Botao titulo="Cancelar" tipo="texto" onPress={() => { setAjustando(false); setPedido(''); }} />
+          </View>
+        </View>
+      )}
+
+      {look.versoes.length > 1 && (
+        <>
+          <Text style={st.rotulo}>Versões (toque para voltar a uma)</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {look.versoes.map((v, n) => (
+              <Pressable key={v.id} onPress={() => !v.atual && look.imagem_status !== 'pendente' && usarVersao(v.id)}
+                style={{ width: 84, gap: 4 }}>
+                <Image source={fonteFoto(v.arquivo)} contentFit="cover"
+                  style={[st.miniatura, !!v.atual && st.miniaturaAtual]} />
+                <Text style={st.legenda} numberOfLines={2}>
+                  {v.atual ? 'atual · ' : ''}{v.ajuste_texto ?? (n === 0 ? 'primeira' : 'gerada de novo')}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      )}
+
+      <Botao titulo="Meu manequim" tipo="texto" onPress={() => router.push('/manequim')} />
       {!!look.dica && <Text style={st.dica}>{look.dica}</Text>}
       <Text style={st.rotulo}>Peças</Text>
       <LookEmpilhado pecas={look.pecas} largura={110} />
@@ -88,4 +153,12 @@ const st = StyleSheet.create({
   rotulo: { fontSize: 14, fontWeight: '600', color: cor.texto },
   imagem: { width: '100%', aspectRatio: 3 / 4, borderRadius: 16, backgroundColor: cor.fundoFoto },
   centro: { alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
+  caixa: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: cor.fundoSuave },
+  ajuda: { fontSize: 13, color: cor.textoSuave },
+  entrada: { minHeight: 70, borderRadius: 10, padding: 10, fontSize: 16, color: cor.texto,
+    backgroundColor: cor.fundo, textAlignVertical: 'top' },
+  miniatura: { width: 84, aspectRatio: 3 / 4, borderRadius: 10, backgroundColor: cor.fundoFoto,
+    borderWidth: 2, borderColor: 'transparent' },
+  miniaturaAtual: { borderColor: cor.destaque },
+  legenda: { fontSize: 11, color: cor.textoSuave, textAlign: 'center' },
 });

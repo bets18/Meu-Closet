@@ -124,17 +124,30 @@ class Fila:
                 raise ia.ErroIA("o look não tem peças com foto")
             with db.conectar() as c:
                 m = c.execute("SELECT arquivo FROM manequim WHERE ativo=1 ORDER BY id DESC LIMIT 1").fetchone()
-            prompt = ia.gerar_imagem_look(fotos, pecas, caminho_absoluto(rel), caminho_absoluto(m[0]) if m else None)
+                pedido = c.execute("SELECT imagem_ajuste FROM looks WHERE id=?", (look_id,)).fetchone()[0]
+                atual = c.execute("SELECT id, arquivo FROM imagens_look WHERE look_id=? AND aprovada=1 "
+                                  "ORDER BY id DESC LIMIT 1", (look_id,)).fetchone()
+            ajuste, anterior_id = None, atual[0] if atual else None
+            if pedido:
+                if not atual:
+                    raise ia.ErroIA("o look ainda não tem imagem para ajustar")
+                img = caminho_absoluto(atual[1])
+                chroma = img.with_name(img.stem + "_chroma.png")  # a IA mantém o fundo chroma, que vira rosa depois
+                ajuste = (chroma if chroma.exists() else img, pedido)
+            prompt = ia.gerar_imagem_look(fotos, pecas, caminho_absoluto(rel), caminho_absoluto(m[0]) if m else None, ajuste)
         except Exception as e:
             log.warning("imagem do look %s: %s", look_id, e)
             with db.conectar() as c:
-                c.execute("UPDATE looks SET imagem_status='erro', imagem_erro=? WHERE id=?", (str(e)[:500], look_id))
+                c.execute("UPDATE looks SET imagem_status='erro', imagem_erro=?, imagem_ajuste=NULL WHERE id=?",
+                          (str(e)[:500], look_id))
             return
         with db.conectar() as c:
             c.execute("UPDATE imagens_look SET aprovada=0 WHERE look_id=?", (look_id,))
-            c.execute("INSERT INTO imagens_look (look_id, arquivo, prompt, aprovada, custo) VALUES (?,?,?,1,?)",
-                      (look_id, rel, prompt, 0 if config.IA_DE_MENTIRA else ia.CUSTO_FOTO_IA))
-            c.execute("UPDATE looks SET imagem_status='pronta', imagem_erro=NULL WHERE id=?", (look_id,))
+            c.execute("INSERT INTO imagens_look (look_id, arquivo, prompt, ajuste_texto, anterior_id, aprovada, custo) "
+                      "VALUES (?,?,?,?,?,1,?)",
+                      (look_id, rel, prompt, pedido, anterior_id, 0 if config.IA_DE_MENTIRA else ia.CUSTO_FOTO_IA))
+            c.execute("UPDATE looks SET imagem_status='pronta', imagem_erro=NULL, imagem_ajuste=NULL WHERE id=?",
+                      (look_id,))
         log.info("imagem do look pronta: %s", look_id)
 
     def _falhou(self, peca_id: int, tentativas: int, msg: str):

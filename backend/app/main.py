@@ -366,6 +366,9 @@ def buscar_look(c, look_id: int) -> dict:
     img = c.execute("SELECT arquivo FROM imagens_look WHERE look_id=? AND aprovada=1 ORDER BY id DESC LIMIT 1",
                     (look_id,)).fetchone()
     d["imagem"] = img[0] if img else None
+    d["versoes"] = [dict(v) for v in c.execute(
+        "SELECT id, arquivo, ajuste_texto, aprovada AS atual, criada_em FROM imagens_look WHERE look_id=? ORDER BY id",
+        (look_id,))]
     return d
 
 
@@ -558,10 +561,46 @@ def refazer_imagem_look(look_id: int):
     with db.conectar() as c:
         if buscar_look(c, look_id)["status"] != "guardado":
             raise HTTPException(409, "só looks aprovados têm imagem")
-        c.execute("UPDATE looks SET imagem_status='pendente', imagem_erro=NULL WHERE id=?", (look_id,))
+        c.execute("UPDATE looks SET imagem_status='pendente', imagem_erro=NULL, imagem_ajuste=NULL WHERE id=?",
+                  (look_id,))
         look = buscar_look(c, look_id)
     fila.avisar()
     return look
+
+
+class PedidoAjuste(BaseModel):
+    texto: str
+
+
+@app.post("/looks/{look_id}/ajustar", dependencies=auth)
+def ajustar_imagem_look(look_id: int, pedido: PedidoAjuste):
+    """Muda só o que ela pediu na imagem atual (o resto fica igual). Gasta crédito de imagem; a anterior fica guardada."""
+    texto = pedido.texto.strip()
+    if not texto:
+        raise HTTPException(422, "escreva o que mudar")
+    with db.conectar() as c:
+        look = buscar_look(c, look_id)
+        if look["status"] != "guardado" or not look["imagem"]:
+            raise HTTPException(409, "o look ainda não tem imagem para ajustar")
+        if look["imagem_status"] == "pendente":
+            raise HTTPException(409, "a imagem ainda está sendo feita")
+        c.execute("UPDATE looks SET imagem_status='pendente', imagem_erro=NULL, imagem_ajuste=? WHERE id=?",
+                  (texto[:500], look_id))
+        look = buscar_look(c, look_id)
+    fila.avisar()
+    return look
+
+
+@app.post("/looks/{look_id}/versoes/{imagem_id}/usar", dependencies=auth)
+def usar_versao_look(look_id: int, imagem_id: int):
+    """Volta para uma versão anterior da imagem (não gasta crédito)."""
+    with db.conectar() as c:
+        if not c.execute("SELECT 1 FROM imagens_look WHERE id=? AND look_id=?", (imagem_id, look_id)).fetchone():
+            raise HTTPException(404, "versão não encontrada")
+        c.execute("UPDATE imagens_look SET aprovada=(id=?) WHERE look_id=?", (imagem_id, look_id))
+        c.execute("UPDATE looks SET imagem_status='pronta', imagem_erro=NULL WHERE id=? AND imagem_status<>'pendente'",
+                  (look_id,))
+        return buscar_look(c, look_id)
 
 
 # ---------------- seu manequim ----------------

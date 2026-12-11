@@ -404,13 +404,7 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
         corpo,
         "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
         "mesma cor, estampa, tecido, comprimento, amarração e detalhes. Não invente nem troque nada.",
-        *REGRAS_DELA,
-        "Manequim DE FRENTE para a câmera: peito e quadril virados para a frente (nada de corpo de lado, de costas "
-        "ou andando). Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
-        f"Fundo CHROMA KEY: {NOME_CHAVE[chave]} puro e chapado ({'#00B140' if chave == 'verde' else '#FF00FF'}) de ponta a "
-        "ponta, sem degradê, sem sombra, sem chão, sem parede e sem cenário (o fundo é trocado depois). Luz de estúdio "
-        "frontal e suave nas roupas, sem reflexo da cor do fundo nas roupas nem no manequim. O manequim mantém a cor da "
-        "primeira imagem.",
+        *_regras_de_sempre(chave),
     ]
     fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
     return f"""Foto de moda do look abaixo, vestido no manequim da primeira imagem.
@@ -425,10 +419,51 @@ PARTE LIVRE (aqui você pode criar):
 Pose estilosa e descolada de editorial de moda jovem, sempre de frente: peso numa perna com o quadril levemente jogado, uma mão no bolso ou na cintura, a outra solta ou segurando a alça da bolsa, cabeça levemente inclinada, um pé um pouco à frente do outro. Varie a pose de um look para outro. Detalhes de styling são bem-vindos, como a manga dobrada ou a jaqueta aberta, desde que não mudem as peças."""
 
 
-def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, manequim: Path | None = None) -> str:
+def prompt_ajuste_look(pecas: list[dict], pedido: str) -> str:
+    """Ajuste pontual: a IA recebe a imagem atual do look e muda SÓ o que ela pediu."""
+    chave = chave_do_look(pecas)
+    itens = "\n".join(f"{n}. {_regras_da_peca(p)}" for n, p in enumerate(pecas, 2))
+    regras = [
+        "A PRIMEIRA imagem é a foto atual do look. Mantenha tudo igual: o mesmo manequim (corpo, proporções, cor), "
+        "as mesmas peças, a mesma pose, o mesmo enquadramento e a mesma luz, a não ser o que o pedido mandar mudar.",
+        "As outras imagens são as fotos das peças do look, só para conferir cor, estampa e detalhes. Não acrescente "
+        "nem tire peças, a não ser que o pedido mande.",
+        *_regras_de_sempre(chave),
+    ]
+    fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
+    return f"""Edite a foto do look (primeira imagem).
+
+PEDIDO DELA: {pedido.strip()}
+Mude SÓ isso. Mantenha todo o resto exatamente igual.
+
+REGRAS FIXAS (não quebre nenhuma, nem por causa do pedido):
+{fixas}
+
+PEÇAS (imagem 2 em diante):
+{itens}"""
+
+
+def _regras_de_sempre(chave: str) -> list[str]:
+    return [
+        *REGRAS_DELA,
+        "Manequim DE FRENTE para a câmera: peito e quadril virados para a frente (nada de corpo de lado, de costas "
+        "ou andando). Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
+        f"Fundo CHROMA KEY: {NOME_CHAVE[chave]} puro e chapado ({'#00B140' if chave == 'verde' else '#FF00FF'}) de ponta a "
+        "ponta, sem degradê, sem sombra, sem chão, sem parede e sem cenário (o fundo é trocado depois). Luz de estúdio "
+        "frontal e suave nas roupas, sem reflexo da cor do fundo nas roupas nem no manequim. O manequim mantém a cor da "
+        "primeira imagem.",
+    ]
+
+
+def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, manequim: Path | None = None,
+                      ajuste: tuple[Path, str] | None = None) -> str:
     """Gera o look vestido no manequim e salva em `destino`. Devolve o prompt usado.
-    `manequim`: a modelo-base criada no app; sem ela, usa o manequim v2 aprovado (assets/manequim_v2.jpg)."""
-    prompt = prompt_imagem_look(pecas, manequim is not None)
+    `manequim`: a modelo-base criada no app; sem ela, usa o manequim v2 aprovado (assets/manequim_v2.jpg).
+    `ajuste`: (imagem atual do look, pedido dela): edita a imagem atual em vez de gerar do zero."""
+    if ajuste:
+        prompt, primeira = prompt_ajuste_look(pecas, ajuste[1]), ajuste[0]
+    else:
+        prompt, primeira = prompt_imagem_look(pecas, manequim is not None), manequim or MANEQUIM
     destino.parent.mkdir(parents=True, exist_ok=True)
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
@@ -440,7 +475,7 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
             fundo.paste(img, ((900 - img.width) // 2, n * altura + 5))
         fundo.save(destino, "JPEG", quality=88)
         return prompt
-    r = _chamar(config.MODELO_IMAGEM, [_imagem(manequim or MANEQUIM)] + [_imagem(f) for f in fotos] + [{"text": prompt}],
+    r = _chamar(config.MODELO_IMAGEM, [_imagem(primeira)] + [_imagem(f) for f in fotos] + [{"text": prompt}],
                 {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")

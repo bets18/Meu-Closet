@@ -68,6 +68,8 @@ export type Look = {
   imagem_status: 'pendente' | 'pronta' | 'erro' | null;
   imagem_erro: string | null;
   imagem: string | null;
+  /** todas as imagens já feitas do look (a `atual` é a que aparece) */
+  versoes: { id: number; arquivo: string; ajuste_texto: string | null; atual: number; criada_em: string }[];
   /** na ordem de vestir: acessório, casaco, cima, baixo, pés, bolsa */
   pecas: Peca[];
 };
@@ -209,6 +211,11 @@ export const api = {
   trocarFixas: (ocasiao: string, pecas: number[]) =>
     chamar<Peca[]>(`/ocasioes/${ocasiao}/fixas`, { method: 'PUT', body: JSON.stringify({ pecas }) }),
   refazerImagemLook: (id: number) => chamar<Look>(`/looks/${id}/refazer-imagem`, { method: 'POST' }),
+  /** muda só o que ela pediu na imagem atual */
+  ajustarLook: (id: number, texto: string) =>
+    chamar<Look>(`/looks/${id}/ajustar`, { method: 'POST', body: JSON.stringify({ texto }) }),
+  usarVersaoLook: (id: number, imagem: number) =>
+    chamar<Look>(`/looks/${id}/versoes/${imagem}/usar`, { method: 'POST' }),
   manequim: () => chamar<{ id: number; arquivo: string } | null>('/manequim'),
   /** foto de corpo inteiro (opcional) + descrição; a IA cria a modelo-base usada nos looks */
   criarManequim: async (descricao: string, foto?: { uri: string; nome: string; tipo: string }) => {
