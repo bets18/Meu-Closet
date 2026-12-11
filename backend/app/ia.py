@@ -260,7 +260,7 @@ def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, c
             "MODO LOOK DO DIA: aqui ela quer ser surpreendida, não o óbvio. Seja criativa e inovadora: "
             "combinações inesperadas que ela não montaria sozinha, mistura de estilos (ex.: peça esportiva com "
             "peça delicada), contraste de cores ou texturas, sobreposições, a peça esquecida no armário como "
-            "protagonista (poucos usos ou uso antigo) e um truque de styling na dica (amarrar, dobrar, por dentro, "
+            "protagonista (poucos usos ou uso antigo) e um truque de styling na dica (amarrar, dobrar, "
             "abrir, usar ao contrário). Os 2 looks devem ser bem diferentes entre si e das combinações abaixo. "
             "Continue respeitando as regras dela, a ocasião e o clima."
             + ("\nCOMBINAÇÕES JÁ MOSTRADAS NAS ÚLTIMAS SEMANAS (não repita nenhuma, nem com uma peça só trocada; "
@@ -282,7 +282,7 @@ Monte exatamente 2 looks DIFERENTES entre si (estilos ou peças principais difer
 - combine cores, formalidade, clima e ocasião; prefira peças pouco usadas (campo usos) quando empatar;
 - se o armário não tiver peças boas para isso, monte o melhor possível e diga na dica o que está faltando.
 
-Responda só JSON: {{"looks": [{{"pecas": [ids], "nome": "nome curto e simpático", "dica": "1 ou 2 frases: por que funciona e como usar (ex.: dobrar a barra, blusa por dentro)"}}, ...]}}"""
+Responda só JSON: {{"looks": [{{"pecas": [ids], "nome": "nome curto e simpático", "dica": "1 ou 2 frases: por que funciona e como usar (ex.: dobrar a manga, amarrar a camisa)"}}, ...]}}"""
 
 
 def _look_de_mentira(armario: list[dict], deslocamento: int) -> list[int]:
