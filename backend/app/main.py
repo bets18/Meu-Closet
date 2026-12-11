@@ -108,6 +108,48 @@ def fila_trabalhar():
     return trabalhar_agora()
 
 
+# ---------------- cópia dos dados do notebook para a nuvem (feita uma vez, pelo deploy/migrar_nuvem.py) ----------------
+class LinhasImportadas(BaseModel):
+    tabela: str
+    colunas: list[str]
+    linhas: list[list]
+
+
+def _nome_ok(nome: str) -> bool:
+    return nome.replace("_", "").isalnum()
+
+
+@app.post("/importar/linhas", dependencies=auth)
+def importar_linhas(dados: LinhasImportadas):
+    """Copia linhas de uma tabela (as que já existem pelo id ficam como estão)."""
+    if not _nome_ok(dados.tabela) or not all(_nome_ok(c) for c in dados.colunas):
+        raise HTTPException(400, "nome inválido")
+    with db.conectar() as c:
+        existe = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (dados.tabela,)).fetchone()
+        if not existe or dados.tabela in ("arquivos", "fila_trava"):
+            raise HTTPException(400, "tabela desconhecida")
+        sql = (f"INSERT OR IGNORE INTO {dados.tabela} ({', '.join(dados.colunas)}) "
+               f"VALUES ({', '.join('?' * len(dados.colunas))})")
+        if config.NUVEM:
+            c.executar_varios([(sql, tuple(l)) for l in dados.linhas])
+        else:
+            for l in dados.linhas:
+                c.execute(sql, tuple(l))
+    return {"copiadas": len(dados.linhas)}
+
+
+@app.post("/importar/arquivo", dependencies=auth)
+def importar_arquivo(caminho: str = Form(...), arquivo: UploadFile = File(...), criado_em: float = Form(0)):
+    """Copia uma foto para o lugar dela (na nuvem, a tabela `arquivos`)."""
+    if ".." in caminho.split("/") or caminho.startswith("/"):
+        raise HTTPException(400, "caminho inválido")
+    destino = config.PASTA_FOTOS / caminho
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_bytes(arquivo.file.read())
+    publicar(caminho)
+    return {"ok": True}
+
+
 @app.get("/manutencao")
 def manutencao(authorization: str = Header(default=""), x_senha: str = Header(default="")):
     """Chamada uma vez por dia pela Vercel: limpeza das versões antigas (e mantém o banco grátis acordado)."""

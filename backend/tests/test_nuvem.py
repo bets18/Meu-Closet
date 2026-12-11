@@ -142,3 +142,19 @@ def test_localtime_vira_fuso_do_brasil():
     c = turso.Conexao("libsql://x.turso.io", "t", "-3 hours")
     assert c._sql("date('now','localtime')") == "date('now','-3 hours')"
     assert c._url == "https://x.turso.io/v2/pipeline"
+
+
+def test_importar_dados_do_notebook(nuvem):
+    r = nuvem.post("/importar/linhas", json={"tabela": "pecas", "colunas": ["id", "status", "descricao_curta"],
+                                              "linhas": [[40, "ativa", "blusa importada"]]})
+    assert r.json() == {"copiadas": 1}
+    nuvem.post("/importar/linhas", json={"tabela": "pecas", "colunas": ["id", "status", "descricao_curta"],
+                                          "linhas": [[40, "ativa", "outra"]]})  # de novo: não duplica nem troca
+    assert nuvem.get("/pecas/40").json()["descricao_curta"] == "blusa importada"
+    assert nuvem.post("/importar/arquivo", data={"caminho": "pecas/40/orig_x.jpg"},
+                      files={"arquivo": ("x.jpg", foto(), "image/jpeg")}).status_code == 200
+    shutil.rmtree(nuvem.cache)
+    assert nuvem.get("/fotos/pecas/40/orig_x.jpg").status_code == 200
+    assert nuvem.post("/importar/linhas", json={"tabela": "arquivos; DROP", "colunas": ["x"], "linhas": []}).status_code == 400
+    assert nuvem.post("/importar/arquivo", data={"caminho": "../fora.jpg"},
+                      files={"arquivo": ("x.jpg", b"x", "image/jpeg")}).status_code == 400
