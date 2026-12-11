@@ -128,5 +128,5 @@ def test_prompt_imagem_look_usa_o_manequim_e_as_regras_dela():
     p = ia.prompt_imagem_look([{"descricao_curta": "calça jeans clara", "papel": "parte_de_baixo",
                                 "comprimento": "longo", "descricao_livre": "larga e baixa"}])
     assert "PRIMEIRA imagem é o manequim" in p
-    assert "cobre a parte de cima do calçado" in p
+    assert "cobre a parte de cima do calçado" in p and "amassadinho" in p
     assert "larga e baixa" in p and "PARTE LIVRE" in p and "DE FRENTE" in p and "descolada" in p

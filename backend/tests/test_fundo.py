@@ -49,3 +49,14 @@ def test_fundo_rosado_tira_manchas_sem_comer_peca_branca_nem_manequim():
     out = padronizar_fundo(img, COR_FUNDO_LOOK, rosado=True)
     assert out.getpixel((5, 5)) == COR_FUNDO_LOOK and out.getpixel((60, 60)) == COR_FUNDO_LOOK
     assert out.getpixel((150, 150)) == (255, 255, 255) and out.getpixel((150, 250)) == (200, 200, 196)
+
+
+def test_fundo_rosado_corrige_tom_salmao_escuro_e_vao_entre_braco_e_corpo():
+    from PIL import Image
+    from app.fotos import COR_FUNDO_LOOK, padronizar_fundo
+    img = Image.new("RGB", (300, 400), (200, 160, 152))  # a IA fez um rosa mais escuro e salmão
+    img.paste((205, 200, 195), (100, 80, 200, 320))  # manequim
+    img.paste((205, 160, 152), (140, 150, 160, 200))  # vão fechado entre braço e corpo
+    out = padronizar_fundo(img, COR_FUNDO_LOOK, rosado=True)
+    assert out.getpixel((5, 5)) == COR_FUNDO_LOOK and out.getpixel((150, 175)) == COR_FUNDO_LOOK
+    assert out.getpixel((120, 100)) == (205, 200, 195)

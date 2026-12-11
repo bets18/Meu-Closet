@@ -355,7 +355,9 @@ MANEQUIM = Path(__file__).parent / "assets" / "manequim_v2.jpg"  # o manequim qu
 
 # Jeito de vestir dela: vale para todo look (perfil e correções de 09/12).
 REGRAS_DELA = [
-    "Calças sempre compridas e por cima do tênis: a barra cobre a parte de cima do calçado, incluindo os cadarços (só a ponta aparece).",
+    "Calças sempre compridas e por cima do tênis: a barra cobre a parte de cima do calçado, incluindo os cadarços (só a ponta aparece). "
+    "A barra NÃO fica reta nem certinha: o tecido sobra e fica amassadinho e empilhado em cima do tênis, com dobras "
+    "naturais, quase encostando no chão atrás do calcanhar.",
     "Blusa sempre por fora da calça ou da saia, nunca por dentro.",
     "Salto só com vestido ou saia, nunca com calça.",
 ]
