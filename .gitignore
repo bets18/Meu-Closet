@@ -9,3 +9,6 @@ app/.expo/
 app/dist/
 app/ios/
 app/android/
+
+# versão web gerada pelo deploy/enviar.sh
+deploy/web/
