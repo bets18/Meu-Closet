@@ -18,12 +18,12 @@ def test_limpeza_apaga_so_versao_velha_que_nao_esta_em_uso(cliente):
     velha, atual, nova, original = (pasta / n for n in ("ia_velha.jpg", "ia_atual.jpg", "ia_nova.jpg", "orig_x.jpg"))
     for f in (velha, atual, nova, original):
         f.write_bytes(b"x")
+    with db.conectar() as c:  # a linha entra antes de envelhecer o arquivo (a limpeza diária roda em paralelo)
+        c.execute("INSERT INTO pecas (id, status) VALUES (1, 'ativa')")
+        c.execute("INSERT INTO fotos_ia (peca_id, status, arquivo) VALUES (1, 'pronta', 'pecas/1/ia_atual.jpg')")
     antigo = time.time() - 40 * 86400
     for f in (velha, atual, original):
         os.utime(f, (antigo, antigo))
-    with db.conectar() as c:
-        c.execute("INSERT INTO pecas (id, status) VALUES (1, 'ativa')")
-        c.execute("INSERT INTO fotos_ia (peca_id, status, arquivo) VALUES (1, 'pronta', 'pecas/1/ia_atual.jpg')")
     limpeza.limpar()  # a limpeza diária do servidor pode ter rodado antes (corrida no Windows): confere os arquivos
     assert not velha.exists()
     assert atual.exists() and nova.exists() and original.exists()
