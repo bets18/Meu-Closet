@@ -91,3 +91,25 @@ def test_chroma_magenta_vira_fundo_rosado():
     out = trocar_fundo_chroma(img, "magenta", COR_FUNDO_LOOK)
     assert out.getpixel((5, 5)) == COR_FUNDO_LOOK
     assert out.getpixel((150, 150)) == (250, 250, 250) and out.getpixel((150, 300)) == (120, 150, 200)
+
+
+def test_fundo_chroma_apagado_com_vinheta_vira_rosa_limpo():
+    """Look 15 (11/12): a IA fez um magenta escuro e acinzentado; o fundo saía marrom e manchado."""
+    from PIL import ImageDraw
+    from app.fotos import COR_FUNDO_LOOK, chroma_ok, trocar_fundo_chroma
+    img = Image.new("RGB", (300, 400), (150, 62, 108))  # magenta apagado
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 330, 300, 400), fill=(184, 86, 143))  # parte mais clara embaixo (vinheta)
+    d.rectangle((110, 80, 190, 360), fill=(80, 45, 40))  # a "pessoa": jaqueta marrom
+    d.rectangle((20, 200, 24, 204), fill=(120, 90, 90))  # mancha solta no fundo
+    assert chroma_ok(img, "magenta")
+    out = trocar_fundo_chroma(img, "magenta", COR_FUNDO_LOOK)
+    for p in [(5, 5), (295, 5), (5, 395), (60, 150), (22, 202)]:
+        assert max(abs(a - b) for a, b in zip(out.getpixel(p), COR_FUNDO_LOOK)) < 30, p
+    assert max(abs(a - b) for a, b in zip(out.getpixel((150, 200)), (80, 45, 40))) < 15
+
+
+def test_chroma_fraco_demais_pede_outra_imagem():
+    from app.fotos import chroma_ok
+    assert not chroma_ok(Image.new("RGB", (300, 400), (120, 110, 112)), "magenta")
+    assert chroma_ok(Image.new("RGB", (300, 400), (255, 0, 255)), "magenta")

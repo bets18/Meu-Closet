@@ -8,6 +8,10 @@ SITE=/tmp/guarda-roupa-vercel   # fora do repositório: a Vercel não lê o auto
 RAIZ=$(pwd)
 rm -rf "$SITE" && mkdir -p "$SITE/api/_lib"
 (cd app && npx expo export --platform web --output-dir "$SITE/public" >/dev/null)
+# ícone e nome na Tela de Início do iPhone (o export "single" do Expo não põe essas linhas)
+# viewport-fit=cover: o app sabe onde fica a barrinha de baixo do iPhone (senão as abas ficam cortadas)
+sed -i 's#shrink-to-fit=no#shrink-to-fit=no, viewport-fit=cover#' "$SITE/public/index.html"
+sed -i 's#</head>#<link rel="apple-touch-icon" href="/apple-touch-icon.png"/><link rel="manifest" href="/manifest.webmanifest"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-title" content="Guarda-roupa"/></head>#' "$SITE/public/index.html"
 cp deploy/vercel/index.py "$SITE/api/index.py"
 cp deploy/vercel/vercel.json deploy/vercel/requirements.txt "$SITE/"
 cp -r backend/app "$SITE/api/_lib/app"

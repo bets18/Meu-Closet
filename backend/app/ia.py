@@ -13,7 +13,7 @@ import httpx
 from PIL import Image
 
 from . import config
-from .fotos import COR_FUNDO_LOOK, COR_FUNDO_PECA, padronizar_fundo, trocar_fundo_chroma
+from .fotos import COR_FUNDO_LOOK, COR_FUNDO_PECA, chroma_ok, padronizar_fundo, trocar_fundo_chroma
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -513,7 +513,8 @@ def _regras_de_sempre(chave: str) -> list[str]:
         "Manequim DE FRENTE para a câmera: peito e quadril virados para a frente (nada de corpo de lado, de costas "
         "ou andando). Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
         f"Fundo CHROMA KEY: {NOME_CHAVE[chave]} puro e chapado ({'#00B140' if chave == 'verde' else '#FF00FF'}) de ponta a "
-        "ponta, sem degradê, sem sombra, sem chão, sem parede e sem cenário (o fundo é trocado depois). Luz de estúdio "
+        "ponta, BEM vivo e claro (nada de magenta escuro, acinzentado, amarronzado ou com textura), igual nos cantos e no "
+        "meio, sem vinheta, sem degradê, sem sombra, sem chão, sem parede e sem cenário (o fundo é trocado depois). Luz de estúdio "
         "frontal e suave nas roupas, sem reflexo da cor do fundo nas roupas nem no manequim. O manequim mantém a cor da "
         "primeira imagem.",
     ]
@@ -539,17 +540,30 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
             fundo.paste(img, ((900 - img.width) // 2, n * altura + 5))
         fundo.save(destino, "JPEG", quality=88)
         return prompt
-    r = _chamar(config.MODELO_IMAGEM, [_imagem(primeira)] + [_imagem(f) for f in fotos] + [{"text": prompt}],
-                {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
+    chave = chave_do_look(pecas)
+    img = None
+    for tentativa in range(2):  # fundo chroma apagado/escuro demais para recortar: tenta de novo uma vez só
+        r = _chamar(config.MODELO_IMAGEM, [_imagem(primeira)] + [_imagem(f) for f in fotos] + [{"text": prompt}],
+                    {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
+        nova = _primeira_imagem(r)
+        if nova is not None:
+            img = nova
+            if chroma_ok(img, chave):
+                break
+    if img is None:
+        raise ErroIA("o Gemini não devolveu imagem")
+    # guarda a original (fundo chroma): dá para trocar a cor do fundo depois sem gastar crédito
+    img.convert("RGB").save(destino.with_name(destino.stem + "_chroma.png"))
+    trocar_fundo_chroma(img, chave, COR_FUNDO_LOOK).save(destino, "JPEG", quality=92)
+    return prompt
+
+
+def _primeira_imagem(r: dict) -> Image.Image | None:
     for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
-            img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
-            # guarda a original (fundo chroma): dá para trocar a cor do fundo depois sem gastar crédito
-            img.convert("RGB").save(destino.with_name(destino.stem + "_chroma.png"))
-            trocar_fundo_chroma(img, chave_do_look(pecas), COR_FUNDO_LOOK).save(destino, "JPEG", quality=92)
-            return prompt
-    raise ErroIA("o Gemini não devolveu imagem")
+            return Image.open(io.BytesIO(base64.b64decode(dados["data"])))
+    return None
 
 
 # ---------------- clima (Open-Meteo: grátis, sem chave) ----------------
