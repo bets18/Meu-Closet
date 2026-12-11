@@ -388,8 +388,10 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
         "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
         "mesma cor, estampa, tecido, comprimento, amarração e detalhes. Não invente nem troque nada.",
         *REGRAS_DELA,
-        "Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
-        "Fundo de estúdio liso e uniforme em tom greige (bege-acinzentado médio) #D6CFC6 de ponta a ponta, sem degradê, "
+        "Pose padrão de catálogo: manequim totalmente DE FRENTE para a câmera, em pé e reto, ombros e quadril retos "
+        "(nada virado ou torto), peso nas duas pernas, pés lado a lado levemente afastados, braços relaxados ao lado "
+        "do corpo. Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
+        "Fundo de estúdio liso e uniforme cinza neutro médio-claro #CFCFCF (cinza puro, nada bege ou amarelado) de ponta a ponta, sem degradê, "
         "sem parede, cenário ou linha de chão. Luz de estúdio com leve luz de recorte nas bordas para o manequim e as roupas "
         "se destacarem bem do fundo, e uma sombra suave e curta no chão, aos pés.",
     ]
@@ -403,7 +405,7 @@ PEÇAS (imagem 2 em diante):
 {itens}
 
 PARTE LIVRE (aqui você pode criar):
-Pose dinâmica e descolada, com movimento, como editorial de moda jovem (andando, peso numa perna, mão no bolso ou no cabelo). Detalhes de styling são bem-vindos, como a jaqueta caindo no ombro ou a manga dobrada, desde que não mudem as peças. Luz de estúdio suave."""
+Detalhes de styling são bem-vindos, como a manga dobrada ou a jaqueta aberta, desde que não mudem as peças."""
 
 
 def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, manequim: Path | None = None) -> str:
