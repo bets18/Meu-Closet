@@ -46,9 +46,15 @@ $DOMINIO {
 }
 
 $SITE {
-  root * $APP/web
-  try_files {path} /index.html
-  file_server
+  request_body { max_size 200MB }
+  handle_path /api/* {
+    reverse_proxy 127.0.0.1:8000
+  }
+  handle {
+    root * $APP/web
+    try_files {path} /index.html
+    file_server
+  }
 }
 CADDY
 
