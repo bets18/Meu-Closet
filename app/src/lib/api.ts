@@ -88,6 +88,11 @@ export type Clima = {
   vai_chover: boolean;
 };
 
+export type AnaliseShop = {
+  criada_em: string;
+  itens: { peca: string; por_que: string; prioridade: 'alta' | 'media' | 'baixa'; combina_com: number[]; pecas: Peca[] }[];
+};
+
 export type Preferencia = { id: number; texto: string; forca: 'nunca' | 'evitar' | 'prefiro'; contexto: string | null };
 
 export type Lote = {
@@ -210,9 +215,14 @@ export const api = {
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
-  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string; origem?: 'pedido' | 'do_dia' }) =>
+  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string; origem?: 'pedido' | 'do_dia'; pecas_escolhidas?: number[] }) =>
     chamar<Look[]>('/looks/sugerir', { method: 'POST', body: JSON.stringify(pedido) }),
   looks: () => chamar<Look[]>('/looks'),
+  shop: () => chamar<AnaliseShop | null>('/shop'),
+  analisarShop: () => chamar<AnaliseShop>('/shop/analisar', { method: 'POST' }),
+  /** look que ela montou sozinha (sem IA); a imagem no manequim é opcional, depois */
+  montarLook: (pecas: number[], nome?: string) =>
+    chamar<Look>('/looks', { method: 'POST', body: JSON.stringify({ pecas, nome }) }),
   look: (id: number) => chamar<Look>(`/looks/${id}`),
   trocarPecasLook: (id: number, pecas: number[]) =>
     chamar<Look>(`/looks/${id}/pecas`, { method: 'PUT', body: JSON.stringify({ pecas }) }),

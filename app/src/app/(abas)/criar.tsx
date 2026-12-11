@@ -7,8 +7,9 @@ import { cor } from '@/lib/tema';
 const OPCOES = [
   { titulo: 'Cadastrar peças', sub: 'Uma ou várias fotos de uma vez', rota: '/cadastrar' as const },
   { titulo: 'Pedir um look', sub: 'A IA monta 2 opções com as suas peças', rota: '/look/novo' as const },
-  { titulo: 'Look com peças que eu escolher', sub: 'Em breve' },
-  { titulo: 'Só ver montado', sub: 'Em breve' },
+  { titulo: 'Look com peças que eu escolher', sub: 'Você escolhe algumas peças e a IA completa o look',
+    rota: '/look/novo?escolher=1' as const },
+  { titulo: 'Só ver montado', sub: 'Você monta o look e vê as peças juntas, sem IA (grátis)', rota: '/look/montar' as const },
 ];
 
 export default function Criar() {

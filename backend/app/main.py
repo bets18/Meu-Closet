@@ -452,6 +452,7 @@ class PedidoLook(BaseModel):
     ocasiao: str | None = None
     clima: str | None = None
     origem: str = "pedido"  # "do_dia": look do dia da aba Início
+    pecas_escolhidas: list[int] = []  # "look com peças que eu escolher": entram nos 2 looks, a IA completa
 
 
 def _usadas_recentes(c, dias: int = 7) -> list[str]:
@@ -473,7 +474,7 @@ def sugerir_looks(p: PedidoLook):
         perfil = c.execute("SELECT texto FROM perfil WHERE id=1").fetchone()
         prefs = [f"{r['forca']}: {r['texto']}" + (f" (quando: {r['contexto']})" if r["contexto"] else "")
                  for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
-        fixas = _fixas(c, p.ocasiao) if p.ocasiao else []
+        fixas = list(dict.fromkeys(list(p.pecas_escolhidas) + (_fixas(c, p.ocasiao) if p.ocasiao else [])))
         recentes = _usadas_recentes(c)
         ja_sugeridos = None
         if p.origem == "do_dia":  # tudo que já apareceu em looks (do dia ou pedidos) nas últimas 3 semanas
@@ -506,6 +507,21 @@ def listar_looks(status: str = "guardado"):
     with db.conectar() as c:
         ids = [r[0] for r in c.execute("SELECT id FROM looks WHERE status=? ORDER BY id DESC", (status,))]
         return [buscar_look(c, i) for i in ids]
+
+
+class LookMontado(BaseModel):
+    pecas: list[int]
+    nome: str | None = None
+
+
+@app.post("/looks", dependencies=auth, status_code=201)
+def montar_look(m: LookMontado):
+    """"Só ver montado": ela escolhe as peças e guarda o look, sem IA (a imagem é opcional, depois)."""
+    with db.conectar() as c:
+        cur = c.execute("INSERT INTO looks (origem, status, nome) VALUES ('manual','guardado',?)",
+                        ((m.nome or "").strip()[:60] or "Meu look",))
+        _gravar_pecas(c, cur.lastrowid, m.pecas)
+        return buscar_look(c, cur.lastrowid)
 
 
 @app.get("/looks/hoje", dependencies=auth)
@@ -750,3 +766,44 @@ def criar_manequim(descricao: str = Form(""), foto: UploadFile | None = File(Non
             c.execute("INSERT INTO perfil (id, texto) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET texto=excluded.texto",
                       (descricao,))
         return _manequim(c)
+
+
+# ---------------- shop: o que falta no armário ----------------
+import json as _json  # noqa: E402
+
+
+def _ultima_analise(c):
+    r = c.execute("SELECT itens, criada_em FROM analises_shop ORDER BY id DESC LIMIT 1").fetchone()
+    if not r:
+        return None
+    itens = _json.loads(r[0])
+    for i in itens:
+        i["pecas"] = [db.linha_para_dict(p) for p in c.execute(
+            SELECT_PECA + f" WHERE p.id IN ({','.join('?' * len(i['combina_com']))}) AND p.status='ativa'",
+            i["combina_com"])] if i["combina_com"] else []
+    return {"itens": itens, "criada_em": r[1]}
+
+
+@app.get("/shop", dependencies=auth)
+def ver_shop():
+    with db.conectar() as c:
+        return _ultima_analise(c)
+
+
+@app.post("/shop/analisar", dependencies=auth)
+def analisar_shop():
+    """A estilista olha o armário e diz o que vale comprar (só texto: centavos de crédito, sem imagem)."""
+    with db.conectar() as c:
+        armario = [db.linha_para_dict(r) for r in c.execute(SELECT_PECA + " WHERE p.status='ativa' ORDER BY p.id")]
+        perfil = c.execute("SELECT texto FROM perfil WHERE id=1").fetchone()
+        prefs = [f"{r['forca']}: {r['texto']}" + (f" (quando: {r['contexto']})" if r["contexto"] else "")
+                 for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
+    if len(armario) < 3:
+        raise HTTPException(409, "cadastre algumas peças antes")
+    try:
+        itens = ia.analisar_shop(armario, perfil[0] if perfil else None, prefs)
+    except ia.ErroIA as e:
+        raise HTTPException(502, f"a IA não conseguiu analisar: {e}") from e
+    with db.conectar() as c:
+        c.execute("INSERT INTO analises_shop (itens) VALUES (?)", (_json.dumps(itens, ensure_ascii=False),))
+        return _ultima_analise(c)

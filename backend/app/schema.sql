@@ -156,6 +156,13 @@ CREATE TABLE IF NOT EXISTS semelhancas (
   PRIMARY KEY (peca_a, peca_b)
 );
 
+-- Shop: a última análise do que falta no armário (a IA só sugere; não compra nada)
+CREATE TABLE IF NOT EXISTS analises_shop (
+  id INTEGER PRIMARY KEY,
+  itens TEXT NOT NULL,        -- JSON: [{peca, por_que, combina_com: [ids], prioridade}]
+  criada_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Cada chamada paga ao Gemini (estimativa de custo). Para o contador de gastos do app.
 CREATE TABLE IF NOT EXISTS gastos_ia (
   id INTEGER PRIMARY KEY,

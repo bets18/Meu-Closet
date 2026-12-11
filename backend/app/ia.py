@@ -578,3 +578,50 @@ def clima_de_hoje(lat: float, lon: float) -> dict:
     d = r.json()["daily"]
     return resumir_clima(d["temperature_2m_max"][0], d["temperature_2m_min"][0],
                          int(d["precipitation_probability_max"][0] or 0), int(d["weather_code"][0] or 0))
+
+
+# ---------------- shop: o que falta no armário ----------------
+def prompt_shop(armario: list[dict], perfil: str | None, preferencias: list[str]) -> str:
+    pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
+    regras = ("\nREGRAS DELA (respeite):\n" + "\n".join(f"- {p}" for p in preferencias)) if preferencias else ""
+    return f"""Você é a estilista pessoal dela. Olhe o armário abaixo e diga o que vale a pena comprar.
+
+Sobre ela: {perfil or PERFIL_PADRAO}{regras}
+
+ARMÁRIO (JSON):
+{json.dumps(pecas, ensure_ascii=False)}
+
+Sugira de 3 a 6 peças que MAIS aumentariam as combinações possíveis com o que ela já tem (peças-coringa,
+básicos que faltam, algo para uma ocasião sem opção). Nada parecido com o que ela já tem. Seja específica
+(tipo, cor, modelagem), sem marca e sem preço.
+
+Responda só JSON: {{"itens": [{{"peca": "nome curto e específico", "por_que": "1 frase: que buraco do armário
+resolve", "combina_com": [ids de peças do armário que combinam], "prioridade": "alta" | "media" | "baixa"}}]}}"""
+
+
+def validar_shop(bruto: dict, armario: list[dict]) -> list[dict]:
+    ids = {p["id"] for p in armario}
+    itens = []
+    for i in (bruto.get("itens") or [])[:6]:
+        if not i.get("peca"):
+            continue
+        combina = [int(x) for x in i.get("combina_com") or [] if str(x).isdigit() and int(x) in ids][:6]
+        itens.append({"peca": str(i["peca"])[:80], "por_que": str(i.get("por_que") or "")[:300],
+                      "combina_com": combina,
+                      "prioridade": i.get("prioridade") if i.get("prioridade") in ("alta", "media", "baixa") else "media"})
+    if not itens:
+        raise ErroIA("a IA não sugeriu nenhuma peça")
+    return itens
+
+
+def analisar_shop(armario: list[dict], perfil: str | None = None, preferencias: list[str] = ()) -> list[dict]:
+    if config.IA_DE_MENTIRA:
+        time.sleep(ATRASO_MENTIRA)
+        return validar_shop({"itens": [{"peca": "camiseta básica preta", "por_que": "IA de mentira.",
+                                        "combina_com": [p["id"] for p in armario[:2]], "prioridade": "alta"}]}, armario)
+    r = _chamar(config.MODELO_FICHA, [{"text": prompt_shop(armario, perfil, list(preferencias))}],
+                {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "medium"}}, 180)
+    try:
+        return validar_shop(json.loads(r["candidates"][0]["content"]["parts"][-1]["text"]), armario)
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        raise ErroIA(f"resposta sem JSON válido: {e}") from e
