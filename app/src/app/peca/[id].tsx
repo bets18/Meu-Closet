@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao, Chip, Escolha, FotoPeca } from '@/components/ui';
@@ -57,6 +57,13 @@ export default function DetalhePeca() {
     }
   }
 
+  function confirmarMesma(outra: number) {
+    Alert.alert('É a mesma peça?', 'Esta aqui sai do armário (fica arquivada, não é apagada) e a outra continua.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sim, é a mesma', onPress: () => executar(() => api.decidirSemelhanca(peca!.id, outra, 'mesma'), () => router.back()) },
+    ]);
+  }
+
   function perguntarRefazer(depoisDeSalvar: boolean) {
     Alert.alert(
       'Refazer a foto IA?',
@@ -105,6 +112,35 @@ export default function DetalhePeca() {
           {peca.status === 'ativa' ? ` · usada ${peca.usos} ${peca.usos === 1 ? 'vez' : 'vezes'}` : ''}
         </Text>
         {!!peca.descricao_curta && <Text style={st.desc}>{peca.descricao_curta}</Text>}
+
+        {(peca.semelhantes ?? []).length > 0 && (
+          <View style={st.aviso}>
+            <Text style={st.avisoTitulo}>Parece com {peca.semelhantes!.length === 1 ? 'outra peça' : 'outras peças'}:</Text>
+            {peca.semelhantes!.map((s) => (
+              <View key={s.id} style={st.semelhante}>
+                <Pressable onPress={() => router.push(`/peca/${s.id}`)}>
+                  <FotoPeca peca={s as unknown as Peca} modoIA semAviso estilo={{ width: 64 }} />
+                </Pressable>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={st.avisoTexto}>
+                    {s.decisao === 'parecidas'
+                      ? 'Você marcou como parecidas.'
+                      : s.nivel === 'mesma'
+                        ? 'A foto é quase igual: talvez seja a mesma peça cadastrada duas vezes.'
+                        : `Mesmo tipo e mesma cor: ${s.descricao_curta ?? rotulo(s.tipo)}`}
+                  </Text>
+                  {s.decisao === null && (
+                    <View style={st.linhaEsq}>
+                      <Chip texto="É a mesma" onPress={() => !ocupado && confirmarMesma(s.id)} />
+                      <Chip texto="Parecidas" onPress={() => !ocupado && executar(() => api.decidirSemelhanca(peca.id, s.id, 'parecidas'))} />
+                      <Chip texto="Diferentes" onPress={() => !ocupado && executar(() => api.decidirSemelhanca(peca.id, s.id, 'diferentes'))} />
+                    </View>
+                  )}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
 
         {peca.duvidas.length > 0 && peca.status === 'em_revisao' && (
           <View style={st.aviso}>
@@ -180,6 +216,8 @@ function Campo({ nome, children }: { nome: string; children: React.ReactNode }) 
 
 const st = StyleSheet.create({
   linha: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  linhaEsq: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  semelhante: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   status: { color: cor.destaque, fontWeight: '600', textAlign: 'center' },
   desc: { color: cor.texto, fontSize: 15, textAlign: 'center' },
   aviso: { backgroundColor: '#FFF4E5', borderRadius: 10, padding: 12, gap: 4 },

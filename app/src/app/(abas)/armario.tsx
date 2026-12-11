@@ -17,6 +17,7 @@ export default function Armario() {
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [vocab, setVocab] = useState<Vocabulario | null>(null);
   const [pendentes, setPendentes] = useState(0);
+  const [lendo, setLendo] = useState(0); // peças que a IA ainda está lendo
   const [papel, setPapel] = useState<string>();
   const [corFiltro, setCorFiltro] = useState<string>();
   const [ordem, setOrdem] = useState('recentes');
@@ -35,6 +36,7 @@ export default function Armario() {
       ]);
       setPecas(lista);
       setPendentes(pend.total);
+      setLendo(pend.total - pend.fichas_prontas);
       setVocab(voc);
       setErro('');
     } catch (e: any) {
@@ -45,6 +47,12 @@ export default function Armario() {
   }, [papel, corFiltro, ordem, vocab]);
 
   useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
+  // enquanto a IA lê peças recém-cadastradas, atualiza sozinho (só com a aba aberta)
+  useFocusEffect(useCallback(() => {
+    if (lendo === 0) return;
+    const t = setInterval(carregar, 5000);
+    return () => clearInterval(t);
+  }, [lendo, carregar]));
 
   const papeis = vocab ? Object.entries(vocab.papel) : [];
 
@@ -53,7 +61,9 @@ export default function Armario() {
       {pendentes > 0 && (
         <Pressable style={st.faixa} onPress={() => router.push('/lote/pendentes')}>
           <Text style={st.faixaTexto}>
-            {pendentes} {pendentes === 1 ? 'peça esperando' : 'peças esperando'} você conferir ›
+            {lendo > 0
+              ? `A IA está lendo ${lendo} ${lendo === 1 ? 'peça' : 'peças'}… · ${pendentes - lendo} para conferir ›`
+              : `${pendentes} ${pendentes === 1 ? 'peça esperando' : 'peças esperando'} você conferir ›`}
           </Text>
         </Pressable>
       )}

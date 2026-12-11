@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import config, db
+from . import config, db, semelhancas
 from .fila import Fila
 from .fotos import caminho_absoluto, girar_foto, salvar_foto
 from .ia import VOCAB
@@ -25,6 +25,8 @@ fila: Fila  # criada ao ligar o servidor
 async def ciclo(_app):
     global fila
     db.iniciar()
+    with db.conectar() as c:  # peças cadastradas antes desta função existir também são comparadas
+        semelhancas.detectar_todas(c)
     fila = Fila()
     fila.iniciar()
     yield
@@ -69,7 +71,10 @@ SELECT p.*,
   (SELECT arquivo_original FROM fotos_peca f WHERE f.peca_id=p.id ORDER BY principal DESC, id LIMIT 1) AS foto_original,
   fi.status AS foto_ia_status, fi.arquivo AS foto_ia,
   (SELECT COUNT(*) FROM usos u WHERE u.peca_id=p.id) AS usos,
-  (SELECT MAX(data) FROM usos u WHERE u.peca_id=p.id) AS ultimo_uso
+  (SELECT MAX(data) FROM usos u WHERE u.peca_id=p.id) AS ultimo_uso,
+  (SELECT COUNT(*) FROM semelhancas s JOIN pecas o ON o.id = CASE WHEN s.peca_a=p.id THEN s.peca_b ELSE s.peca_a END
+     WHERE (s.peca_a=p.id OR s.peca_b=p.id) AND s.decisao IS NULL AND o.status IN ('em_revisao','ativa'))
+     AS semelhantes_a_conferir
 FROM pecas p LEFT JOIN fotos_ia fi ON fi.peca_id=p.id
 """
 
@@ -82,6 +87,7 @@ def buscar_peca(c, peca_id: int) -> dict:
     d["fotos"] = [dict(r) for r in c.execute(
         "SELECT id, lado, arquivo_original, principal FROM fotos_peca WHERE peca_id=? ORDER BY principal DESC, id",
         (peca_id,))]
+    d["semelhantes"] = semelhancas.da_peca(c, peca_id)
     return d
 
 
@@ -229,6 +235,27 @@ def editar(peca_id: int, ed: EdicaoFicha):
         if mudancas:
             vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, list) else v for v in mudancas.values()]
             c.execute(f"UPDATE pecas SET {', '.join(k + '=?' for k in mudancas)} WHERE id=?", (*vals, peca_id))
+            if {"tipo", "cor_principal", "estampa"} & mudancas.keys():
+                semelhancas.detectar(c, peca_id)
+        return buscar_peca(c, peca_id)
+
+
+class DecisaoSemelhanca(BaseModel):
+    decisao: Literal["mesma", "parecidas", "diferentes"]
+
+
+@app.post("/pecas/{peca_id}/semelhantes/{outra_id}", dependencies=auth)
+def decidir_semelhanca(peca_id: int, outra_id: int, d: DecisaoSemelhanca):
+    """Você diz o que são as duas peças. 'mesma' arquiva ESTA peça (a repetida); dá para desarquivar depois."""
+    a, b = sorted((peca_id, outra_id))
+    with db.conectar() as c:
+        buscar_peca(c, peca_id)
+        if c.execute("SELECT 1 FROM semelhancas WHERE peca_a=? AND peca_b=?", (a, b)).fetchone() is None:
+            raise HTTPException(404, "essas peças não estão marcadas como parecidas")
+        c.execute("UPDATE semelhancas SET decisao=? WHERE peca_a=? AND peca_b=?",
+                  ("parecidas" if d.decisao == "mesma" else d.decisao, a, b))
+        if d.decisao == "mesma":
+            c.execute("UPDATE pecas SET status='arquivada' WHERE id=?", (peca_id,))
         return buscar_peca(c, peca_id)
 
 
