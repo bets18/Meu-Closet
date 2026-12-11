@@ -119,7 +119,28 @@ def _chamar(modelo: str, partes: list, geracao: dict, timeout: float) -> dict:
         raise ErroIA(f"rede: {e}") from e
     if r.status_code != 200:
         raise ErroIA(f"Gemini respondeu {r.status_code}: {r.text[:300]}")
-    return r.json()
+    resposta = r.json()
+    _anotar_gasto(modelo, geracao, resposta)
+    return resposta
+
+
+def _anotar_gasto(modelo: str, geracao: dict, resposta: dict) -> None:
+    """Guarda a estimativa de custo da chamada (para o contador de gastos). Nunca derruba o pedido."""
+    try:
+        uso = resposta.get("usageMetadata") or {}
+        entrada = uso.get("promptTokenCount") or 0
+        saida = (uso.get("candidatesTokenCount") or 0) + (uso.get("thoughtsTokenCount") or 0)
+        if "IMAGE" in (geracao.get("responseModalities") or []):
+            tipo, custo = "imagem", CUSTO_FOTO_IA
+        else:
+            tipo = "texto"
+            custo = (entrada * config.PRECO_TEXTO_ENTRADA + saida * config.PRECO_TEXTO_SAIDA) / 1_000_000
+        from . import db
+        with db.conectar() as c:
+            c.execute("INSERT INTO gastos_ia (tipo, modelo, tokens_entrada, tokens_saida, custo) VALUES (?,?,?,?,?)",
+                      (tipo, modelo, entrada, saida, custo))
+    except Exception:  # o contador é só informativo
+        pass
 
 
 def _imagem(caminho: Path) -> dict:

@@ -187,6 +187,9 @@ export function fonteFoto(caminho: string | null | undefined) {
   return { uri: `${cache.url}/fotos/${caminho}`, headers: { 'X-Senha': cache.senha } };
 }
 
+type GastoPeriodo = { custo: number; chamadas: number; imagens: number };
+export type Gastos = { hoje: GastoPeriodo; mes: GastoPeriodo; total: GastoPeriodo; desde: string | null };
+
 export const api = {
   vocabulario: () => chamar<Vocabulario>('/vocabulario'),
   listar: (filtros: Record<string, string | undefined> = {}) => {
@@ -254,6 +257,7 @@ export const api = {
   desfazerUseiLook: (id: number) => chamar<Look>(`/looks/${id}/usei-hoje`, { method: 'DELETE' }),
   /** look do dia já montado hoje + o look que ela marcou como usado */
   hoje: () => chamar<{ sugestoes: Look[]; usado: Look | null }>('/looks/hoje'),
+  gastos: () => chamar<Gastos>('/gastos'),
   /** previsão de hoje para a posição (arredondada a ~1 km) */
   clima: (lat: number, lon: number) =>
     chamar<Clima>(`/clima?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`),

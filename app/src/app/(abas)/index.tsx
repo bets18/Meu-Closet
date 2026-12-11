@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 
 import { LookEmpilhado } from '@/components/look';
 import { Botao, Escolha } from '@/components/ui';
-import { api, type Clima, type Look, type Vocabulario } from '@/lib/api';
+import { api, type Clima, type Gastos, type Look, type Vocabulario } from '@/lib/api';
 import { cor } from '@/lib/tema';
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -28,9 +28,11 @@ export default function Inicio() {
   const [pensando, setPensando] = useState(false);
   const [editando, setEditando] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
+  const [gastos, setGastos] = useState<Gastos | null>(null);
 
   const carregarHoje = useCallback(() => {
     api.hoje().then((h) => { setSugestoes(h.sugestoes); setUsado(h.usado); }).catch(() => {});
+    api.gastos().then(setGastos).catch(() => {});
   }, []);
 
   useFocusEffect(carregarHoje);
@@ -174,11 +176,18 @@ export default function Inicio() {
           )}
         </View>
       ))}
+      {gastos && (
+        <Text style={st.gasto}>
+          Gasto com IA este mês: ~US$ {gastos.mes.custo.toFixed(2).replace('.', ',')} ({gastos.mes.imagens}{' '}
+          {gastos.mes.imagens === 1 ? 'imagem' : 'imagens'}). Estimativa; o valor exato fica no AI Studio.
+        </Text>
+      )}
     </ScrollView>
   );
 }
 
 const st = StyleSheet.create({
+  gasto: { fontSize: 12, color: cor.textoSuave, textAlign: 'center', marginTop: 8 },
   titulo: { fontSize: 24, fontWeight: '700', color: cor.texto },
   sub: { fontSize: 13, color: cor.textoSuave },
   rotulo: { fontSize: 14, fontWeight: '600', color: cor.texto },

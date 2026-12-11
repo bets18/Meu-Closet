@@ -155,3 +155,14 @@ CREATE TABLE IF NOT EXISTS semelhancas (
   criada_em TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (peca_a, peca_b)
 );
+
+-- Cada chamada paga ao Gemini (estimativa de custo). Para o contador de gastos do app.
+CREATE TABLE IF NOT EXISTS gastos_ia (
+  id INTEGER PRIMARY KEY,
+  tipo TEXT NOT NULL,            -- texto ou imagem
+  modelo TEXT NOT NULL,
+  tokens_entrada INTEGER,
+  tokens_saida INTEGER,
+  custo REAL NOT NULL,           -- US$, estimado
+  criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);

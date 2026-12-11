@@ -1,4 +1,5 @@
 """API do app de guarda-roupa. Rodar: uvicorn app.main:app --host 0.0.0.0 --port 8000"""
+import asyncio
 import hmac
 import json
 import logging
@@ -11,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import config, db, semelhancas
+from . import config, db, limpeza, semelhancas
 from .fila import Fila
 from .fotos import caminho_absoluto, girar_foto, salvar_em, salvar_foto
 from .ia import VOCAB
@@ -29,8 +30,20 @@ async def ciclo(_app):
         semelhancas.detectar_todas(c)
     fila = Fila()
     fila.iniciar()
+    tarefa = asyncio.create_task(_limpeza_diaria())
     yield
+    tarefa.cancel()
     fila.parar()
+
+
+async def _limpeza_diaria():
+    """Uma vez por dia apaga versões de imagem não usadas com mais de 30 dias (regra aprovada)."""
+    while True:
+        try:
+            await asyncio.to_thread(limpeza.limpar)
+        except Exception as e:  # noqa: BLE001 - a limpeza nunca derruba o servidor
+            logging.getLogger("limpeza").warning("falhou: %s", e)
+        await asyncio.sleep(24 * 3600)
 
 
 app = FastAPI(title="Guarda-roupa", lifespan=ciclo)
@@ -47,6 +60,24 @@ auth = [Depends(checar_senha)]
 
 
 # ---------------- básicos ----------------
+@app.get("/gastos", dependencies=auth)
+def gastos():
+    """Estimativa do que a IA gastou (contado desde que o contador existe). O valor certo fica no AI Studio."""
+    with db.conectar() as c:
+        def soma(onde: str) -> dict:
+            r = c.execute(f"SELECT COALESCE(SUM(custo),0), COUNT(*), COALESCE(SUM(tipo='imagem'),0) "
+                          f"FROM gastos_ia WHERE {onde}").fetchone()
+            return {"custo": round(r[0], 4), "chamadas": r[1], "imagens": r[2]}
+        desde = c.execute("SELECT MIN(criado_em) FROM gastos_ia").fetchone()[0]
+        return {
+            "hoje": soma("date(criado_em, 'localtime') = date('now', 'localtime')"),
+            "mes": soma("strftime('%Y-%m', criado_em, 'localtime') = strftime('%Y-%m', 'now', 'localtime')"),
+            "total": soma("1=1"),
+            "desde": desde,
+            "estimativa": True,
+        }
+
+
 @app.get("/saude")
 def saude():
     return {"ok": True, "ia": "mentira" if config.IA_DE_MENTIRA else "gemini"}
