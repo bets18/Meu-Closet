@@ -13,7 +13,7 @@ import httpx
 from PIL import Image
 
 from . import config
-from .fotos import COR_FUNDO_LOOK, padronizar_fundo
+from .fotos import COR_FUNDO_LOOK, padronizar_fundo, trocar_fundo_chroma
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -376,8 +376,22 @@ def _regras_da_peca(p: dict) -> str:
     return f"{nome}" + (f" ({'; '.join(det)})" if det else "")
 
 
+NOME_CHAVE = {"verde": "verde chroma", "magenta": "magenta"}
+CORES_ROSADAS = {"vermelho", "vinho", "rosa", "rosa_claro", "lilas", "roxo", "multicolorido"}
+
+
+def chave_do_look(pecas: list[dict]) -> str:
+    """Cor do fundo chroma key. Magenta por padrão: o reflexo dele nas roupas puxa para o rosa, que some no fundo
+    rosado (o verde deixava o jeans esverdeado). Verde quando alguma peça é rosa/vermelha/roxa (senão ela sumiria)."""
+    for p in pecas:
+        if {p.get("cor_principal"), *(p.get("cores_secundarias") or [])} & CORES_ROSADAS:
+            return "verde"
+    return "magenta"
+
+
 def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str:
     """manequim_proprio: a modelo-base criada no app (Meu manequim) no lugar do manequim v2 aprovado."""
+    chave = chave_do_look(pecas)
     itens = "\n".join(f"{n}. {_regras_da_peca(p)}" for n, p in enumerate(pecas, 2))
     corpo = (
         "A PRIMEIRA imagem é o manequim: use exatamente esse corpo, tom de pele, cabelo e rosto (é a modelo-base dela). "
@@ -392,10 +406,10 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
         *REGRAS_DELA,
         "Manequim DE FRENTE para a câmera: peito e quadril virados para a frente (nada de corpo de lado, de costas "
         "ou andando). Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
-        "Fundo de estúdio liso e uniforme rosado suave #EFDDE1 de ponta a ponta, sem degradê, "
-        "sem parede, cenário ou linha de chão. Luz de estúdio com leve luz de recorte nas bordas para o manequim e as roupas "
-        "se destacarem bem do fundo, e uma sombra suave e curta no chão, aos pés. O manequim mantém a cor da primeira "
-        "imagem (não pinte ele com a cor do fundo).",
+        f"Fundo CHROMA KEY: {NOME_CHAVE[chave]} puro e chapado ({'#00B140' if chave == 'verde' else '#FF00FF'}) de ponta a "
+        "ponta, sem degradê, sem sombra, sem chão, sem parede e sem cenário (o fundo é trocado depois). Luz de estúdio "
+        "frontal e suave nas roupas, sem reflexo da cor do fundo nas roupas nem no manequim. O manequim mantém a cor da "
+        "primeira imagem.",
     ]
     fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
     return f"""Foto de moda do look abaixo, vestido no manequim da primeira imagem.
@@ -431,6 +445,6 @@ def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path, maneq
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
             img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
-            padronizar_fundo(img, COR_FUNDO_LOOK, rosado=True).save(destino, "JPEG", quality=90)
+            trocar_fundo_chroma(img, chave_do_look(pecas), COR_FUNDO_LOOK).save(destino, "JPEG", quality=92)
             return prompt
     raise ErroIA("o Gemini não devolveu imagem")

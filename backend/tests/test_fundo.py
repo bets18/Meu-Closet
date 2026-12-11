@@ -60,3 +60,34 @@ def test_fundo_rosado_corrige_tom_salmao_escuro_e_vao_entre_braco_e_corpo():
     out = padronizar_fundo(img, COR_FUNDO_LOOK, rosado=True)
     assert out.getpixel((5, 5)) == COR_FUNDO_LOOK and out.getpixel((150, 175)) == COR_FUNDO_LOOK
     assert out.getpixel((120, 100)) == (205, 200, 195)
+
+
+def test_chroma_verde_vira_fundo_rosado_liso_sem_tocar_na_roupa():
+    from PIL import Image
+    from app.fotos import COR_FUNDO_LOOK, trocar_fundo_chroma
+    img = Image.new("RGB", (300, 400), (20, 178, 70))
+    img.paste((40, 190, 80), (0, 0, 60, 60))  # verde levemente diferente (mancha)
+    img.paste((250, 250, 250), (110, 100, 190, 200))  # blusa branca
+    img.paste((120, 150, 200), (110, 200, 190, 380))  # calça jeans
+    out = trocar_fundo_chroma(img, "verde", COR_FUNDO_LOOK)
+    assert out.getpixel((5, 5)) == COR_FUNDO_LOOK and out.getpixel((280, 20)) == COR_FUNDO_LOOK
+    assert out.getpixel((150, 150)) == (250, 250, 250) and out.getpixel((150, 300)) == (120, 150, 200)
+    assert out.getpixel((150, 392)) != COR_FUNDO_LOOK  # sombra aos pés
+
+
+def test_magenta_por_padrao_e_verde_quando_tem_peca_rosa():
+    from app import ia
+    assert ia.chave_do_look([{"cor_principal": "azul_claro"}]) == "magenta"
+    assert ia.chave_do_look([{"cor_principal": "preto", "cores_secundarias": ["rosa"]}]) == "verde"
+    assert "#FF00FF" in ia.prompt_imagem_look([{"papel": "parte_de_cima", "cor_principal": "azul"}])
+
+
+def test_chroma_magenta_vira_fundo_rosado():
+    from PIL import Image
+    from app.fotos import COR_FUNDO_LOOK, trocar_fundo_chroma
+    img = Image.new("RGB", (300, 400), (250, 10, 245))
+    img.paste((250, 250, 250), (110, 100, 190, 200))
+    img.paste((120, 150, 200), (110, 200, 190, 380))
+    out = trocar_fundo_chroma(img, "magenta", COR_FUNDO_LOOK)
+    assert out.getpixel((5, 5)) == COR_FUNDO_LOOK
+    assert out.getpixel((150, 150)) == (250, 250, 250) and out.getpixel((150, 300)) == (120, 150, 200)

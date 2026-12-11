@@ -91,6 +91,42 @@ def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO, ro
     return Image.composite(fundo, img, mascara)
 
 
+def trocar_fundo_chroma(img: Image.Image, chave: str, cor: tuple[int, int, int]) -> Image.Image:
+    """Troca o fundo chroma key (verde ou magenta) pela cor dos looks, sem manchas, e põe uma sombra suave aos pés.
+
+    A IA não acerta um tom pastel uniforme, mas acerta um verde/magenta chapado; o recorte por cor é exato.
+    """
+    img = img.convert("RGB")
+    r, g, b = img.split()
+    if chave == "verde":
+        dom, outros = g, ImageChops.lighter(r, b)
+    else:  # magenta: vermelho e azul altos, verde baixo
+        dom, outros = ImageChops.darker(r, b), g
+    k = ImageChops.subtract(dom, outros)  # quanto "é fundo"
+    alpha_fundo = k.point(lambda v: 0 if v < 25 else 255 if v > 70 else int((v - 25) * 255 / 45))
+    # tira o reflexo da cor do fundo nas bordas (despill): o canal dominante não passa dos outros
+    if chave == "verde":
+        g = ImageChops.darker(g, ImageChops.lighter(r, b))
+    else:
+        excesso = ImageChops.subtract(ImageChops.darker(r, b), g)  # só onde vermelho E azul passam do verde
+        r, b = ImageChops.subtract(r, excesso), ImageChops.subtract(b, excesso)
+    figura = Image.merge("RGB", (r, g, b))
+    mascara_fig = ImageOps.invert(alpha_fundo).filter(ImageFilter.GaussianBlur(0.8))
+
+    fundo = Image.new("RGB", img.size, cor)
+    caixa = mascara_fig.point(lambda v: 255 if v > 128 else 0).getbbox()
+    if caixa:  # sombra suave e curta embaixo dos pés
+        x0, _, x1, y1 = caixa
+        sombra = Image.new("L", img.size, 0)
+        larg = (x1 - x0) * 0.55
+        cx, alt = (x0 + x1) / 2, max(10, img.height * 0.025)
+        ImageDraw.Draw(sombra).ellipse((cx - larg / 2, y1 - alt * 0.6, cx + larg / 2, y1 + alt * 0.4), fill=90)
+        sombra = sombra.filter(ImageFilter.GaussianBlur(img.height * 0.012))
+        escuro = Image.new("RGB", img.size, tuple(int(c * 0.82) for c in cor))
+        fundo = Image.composite(escuro, fundo, sombra)
+    return Image.composite(figura, fundo, mascara_fig)
+
+
 def girar_foto(relativo: str, sentido: str) -> str:
     """Gira a foto 90° ('direita' = sentido horário) e devolve o caminho novo.
 
