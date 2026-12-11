@@ -91,3 +91,13 @@ def test_nao_gostei_vira_regra(cliente):
 def test_regras_e_fixas_vao_no_pedido():
     pr = ia.prompt_looks([], "facul", "faculdade", None, None, ["evitar: vestido (quando: faculdade)"], [7, 9])
     assert "vestido" in pr and "[7, 9]" in pr
+
+
+def test_imagem_do_look_respeita_calca_comprida():
+    pecas = [{"papel": "parte_de_cima", "tipo": "cropped"},
+             {"papel": "parte_de_baixo", "tipo": "calca", "comprimento": "quase_no_chao", "caimento": "solto",
+              "regras_visuais": ["wide leg"]},
+             {"papel": "calcado", "tipo": "tenis"}]
+    pr = ia.prompt_imagem_look(pecas)
+    assert "COMPRIDAS" in pr and "quase_no_chao" in pr and "wide leg" in pr
+    assert "COMPRIDAS" not in ia.prompt_imagem_look([pecas[0], pecas[2]])

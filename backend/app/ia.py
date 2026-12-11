@@ -307,8 +307,17 @@ def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str |
 
 
 def prompt_imagem_look(pecas: list[dict]) -> str:
-    itens = "\n".join(f"{n}. {p.get('descricao_curta') or p.get('tipo')} ({p.get('papel')})"
-                      for n, p in enumerate(pecas, 1))
+    def item(n, p):
+        extras = [f"comprimento: {p['comprimento']}" for _ in [0] if p.get("comprimento") not in (None, "nao_se_aplica")]
+        extras += [f"caimento: {p['caimento']}" for _ in [0] if p.get("caimento") not in (None, "nao_se_aplica")]
+        extras += list(p.get("regras_visuais") or [])
+        if p.get("descricao_livre"):
+            extras.append(f"observação da dona: {p['descricao_livre']}")
+        return f"{n}. {p.get('descricao_curta') or p.get('tipo')} ({p.get('papel')})" + (
+            "; " + "; ".join(extras) if extras else "")
+    itens = "\n".join(item(n, p) for n, p in enumerate(pecas, 1))
+    tem_calca = any(p.get("papel") == "parte_de_baixo" and p.get("comprimento") in ("tornozelo", "quase_no_chao")
+                    for p in pecas)
     return f"""Foto de catálogo de moda: um look completo vestido num manequim de loja de corpo inteiro, branco fosco, sem rosto e sem cabelo, em pé, de frente.
 
 As imagens anexas são as peças, na mesma ordem desta lista. Vista o manequim com TODAS elas e mais nada:
@@ -319,7 +328,9 @@ REGRAS FIXAS:
 2. Peças vestidas de forma natural e realista (parte de cima por cima da de baixo, calçado nos pés, bolsa no ombro ou na mão).
 3. Corpo inteiro aparecendo, da cabeça aos pés, centralizado.
 4. Fundo liso cinza muito claro #F2F2F2 de ponta a ponta, sem chão, parede ou cenário; luz de estúdio difusa e frontal; só sombra suave embaixo dos pés. Formato 3:4.
-5. Nada de pessoa real, texto ou etiqueta."""
+5. Nada de pessoa real, texto ou etiqueta.{
+"""
+6. As calças são COMPRIDAS: a barra cai até o chão e cobre a parte de cima do calçado (só a ponta do tênis aparece). Nunca encurte a calça nem mostre o tornozelo.""" if tem_calca else ""}"""
 
 
 def gerar_imagem_look(fotos: list[Path], pecas: list[dict], destino: Path) -> str:
