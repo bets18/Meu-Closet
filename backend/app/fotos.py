@@ -31,7 +31,7 @@ def salvar_em(conteudo: bytes, pasta_rel: str, prefixo: str) -> str:
 
 
 COR_FUNDO = (242, 242, 242)  # #F2F2F2: o mesmo fundo em todas as fotos IA
-COR_FUNDO_LOOK = (207, 207, 207)  # #CFCFCF: cinza neutro de estúdio; o manequim claro se destaca nele
+COR_FUNDO_LOOK = (239, 221, 225)  # #EFDDE1: rosado suave, escolhido por ela (11/12)
 
 
 def padronizar_fundo(img: Image.Image, cor: tuple[int, int, int] = COR_FUNDO) -> Image.Image:

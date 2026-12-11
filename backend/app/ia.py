@@ -391,9 +391,10 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
         "Pose padrão de catálogo: manequim totalmente DE FRENTE para a câmera, em pé e reto, ombros e quadril retos "
         "(nada virado ou torto), peso nas duas pernas, pés lado a lado levemente afastados, braços relaxados ao lado "
         "do corpo. Câmera na altura do peito, sem ângulo. Corpo inteiro da cabeça aos pés, centralizado. Formato 3:4.",
-        "Fundo de estúdio liso e uniforme cinza neutro médio-claro #CFCFCF (cinza puro, nada bege ou amarelado) de ponta a ponta, sem degradê, "
+        "Fundo de estúdio liso e uniforme rosado suave #EFDDE1 de ponta a ponta, sem degradê, "
         "sem parede, cenário ou linha de chão. Luz de estúdio com leve luz de recorte nas bordas para o manequim e as roupas "
-        "se destacarem bem do fundo, e uma sombra suave e curta no chão, aos pés.",
+        "se destacarem bem do fundo, e uma sombra suave e curta no chão, aos pés. O manequim mantém a cor da primeira "
+        "imagem (não pinte ele com a cor do fundo).",
     ]
     fixas = "\n".join(f"{n}. {r}" for n, r in enumerate(regras, 1))
     return f"""Foto de moda do look abaixo, vestido no manequim da primeira imagem.
