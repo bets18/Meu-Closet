@@ -290,7 +290,7 @@ export const api = {
   /** Gira 90° a foto original (principal) ou a foto IA. 'direita' = sentido horário. */
   girar: (id: number, qual: 'original' | 'ia', sentido: 'direita' | 'esquerda') =>
     chamar<Peca>(`/pecas/${id}/girar`, { method: 'POST', body: JSON.stringify({ qual, sentido }) }),
-  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string; origem?: 'pedido' | 'do_dia'; pecas_escolhidas?: number[] }) =>
+  sugerirLooks: (pedido: { pedido?: string; ocasiao?: string; clima?: string; origem?: 'pedido' | 'do_dia'; pecas_escolhidas?: number[]; automatico?: boolean }) =>
     chamar<Look[]>('/looks/sugerir', { method: 'POST', body: JSON.stringify(pedido) }),
   looks: () => chamar<Look[]>('/looks'),
   shop: () => chamar<AnaliseShop | null>('/shop'),
@@ -341,7 +341,8 @@ export const api = {
   useiLook: (id: number) => chamar<Look>(`/looks/${id}/usei-hoje`, { method: 'POST' }),
   desfazerUseiLook: (id: number) => chamar<Look>(`/looks/${id}/usei-hoje`, { method: 'DELETE' }),
   /** look do dia já montado hoje + o look que ela marcou como usado */
-  hoje: () => chamar<{ sugestoes: Look[]; usado: Look | null }>('/looks/hoje'),
+  hoje: () =>
+    chamar<{ sugestoes: Look[]; usado: Look | null; periodo: 'dia' | 'noite'; montar_automatico: boolean }>('/looks/hoje'),
   gastos: () => chamar<Gastos>('/gastos'),
   /** previsão de hoje para a posição (arredondada a ~1 km) */
   clima: (lat: number, lon: number) =>

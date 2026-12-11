@@ -30,9 +30,16 @@ export default function Inicio() {
   const [editando, setEditando] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
   const [gastos, setGastos] = useState<Gastos | null>(null);
+  const [periodo, setPeriodo] = useState<'dia' | 'noite' | null>(null);
+  const [montarSozinho, setMontarSozinho] = useState(false);
 
   const carregarHoje = useCallback(() => {
-    api.hoje().then((h) => { setSugestoes(h.sugestoes); setUsado(h.usado); }).catch(() => {});
+    api.hoje().then((h) => {
+      setSugestoes(h.sugestoes);
+      setUsado(h.usado);
+      setPeriodo(h.periodo);
+      setMontarSozinho(h.montar_automatico);
+    }).catch(() => {});
     api.gastos().then(setGastos).catch(() => {});
   }, []);
 
@@ -53,17 +60,25 @@ export default function Inicio() {
     })();
   }, []);
 
-  async function montar() {
+  // look do dia sozinho: só com o app aberto, no máximo 1 de dia (até 16h) e 1 à noite; espera a previsão
+  useEffect(() => {
+    if (!montarSozinho || pensando || (!clima && !semLocal)) return;
+    setMontarSozinho(false);
+    montar(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [montarSozinho, clima, semLocal]);
+
+  async function montar(automatico = false) {
     setPensando(true);
     setEditando(null);
     try {
       const textoClima = clima ? `${clima.clima} (${clima.texto})` : climaManual ?? undefined;
       setSugestoes(await api.sugerirLooks({
-        origem: 'do_dia', ocasiao: ocasiao ?? undefined, clima: textoClima,
+        origem: 'do_dia', ocasiao: ocasiao ?? undefined, clima: textoClima, automatico,
         pedido: compromisso.trim() ? `Compromisso de hoje: ${compromisso.trim()}` : undefined,
       }));
     } catch (e: any) {
-      Alert.alert('Não deu para montar', e.message);
+      if (!automatico) Alert.alert('Não deu para montar', e.message);
     } finally {
       setPensando(false);
     }
@@ -141,8 +156,10 @@ export default function Inicio() {
         placeholderTextColor={cor.textoSuave}
         multiline
       />
-      <Botao titulo={sugestoes.length ? 'Montar outro look do dia' : 'Montar o look do dia'}
-        carregando={pensando} onPress={montar} />
+      <Botao
+        titulo={sugestoes.length ? `Montar outro look ${periodo === 'noite' ? 'da noite' : 'do dia'}`
+          : `Montar o look ${periodo === 'noite' ? 'da noite' : 'do dia'}`}
+        carregando={pensando} onPress={() => montar()} />
       {pensando && <Text style={st.sub}>A estilista está olhando o tempo e o seu armário…</Text>}
 
       {sugestoes.map((l, n) => (

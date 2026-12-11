@@ -227,3 +227,29 @@ def test_pecas_escolhidas_entram_nos_2_looks(cliente):
     a = _armario(cliente)
     for l in cliente.post("/looks/sugerir", json={"pecas_escolhidas": [a["short"]]}).json():
         assert a["short"] in [p["id"] for p in l["pecas"]]
+
+
+def test_look_do_dia_automatico_uma_vez_por_periodo(cliente, monkeypatch):
+    from app import main
+    _armario(cliente)
+    chamadas = []
+    original = ia.sugerir_looks
+    monkeypatch.setattr(ia, "sugerir_looks", lambda *a, **k: chamadas.append(a[1]) or original(*a, **k))
+    assert cliente.get("/looks/hoje").json()["montar_automatico"] is True
+    primeiros = cliente.post("/looks/sugerir", json={"origem": "do_dia", "automatico": True}).json()
+    de_novo = cliente.post("/looks/sugerir", json={"origem": "do_dia", "automatico": True}).json()
+    assert [l["id"] for l in de_novo] == [l["id"] for l in primeiros] and len(chamadas) == 1  # não gastou de novo
+    hoje = cliente.get("/looks/hoje").json()
+    assert hoje["montar_automatico"] is False and len(hoje["sugestoes"]) == 2
+    periodo = hoje["periodo"]
+    assert ("DIA" if periodo == "dia" else "NOITE") in chamadas[0]
+    # virou o outro período: as sugestões de antes saem da tela e pode montar o automático de novo
+    outro = "noite" if periodo == "dia" else "dia"
+    monkeypatch.setattr(main, "_periodo_agora", lambda c: outro)
+    hoje = cliente.get("/looks/hoje").json()
+    assert hoje["periodo"] == outro
+    # (o filtro usa a hora em que o look foi criado: no outro período não há looks ainda)
+    assert hoje["montar_automatico"] is True and hoje["sugestoes"] == []
+    # o botão (não automático) continua montando outro quando ela quiser
+    cliente.post("/looks/sugerir", json={"origem": "do_dia"})
+    assert len(chamadas) == 2

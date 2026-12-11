@@ -497,6 +497,19 @@ def arquivar(peca_id: int):
 
 
 HOJE = "date('now','localtime')"
+HORA_NOITE = 16  # look do dia: "dia" até as 16h, "noite" depois
+
+
+def _periodo_agora(c) -> str:
+    hora = int(c.execute("SELECT strftime('%H','now','localtime')").fetchone()[0])
+    return "dia" if hora < HORA_NOITE else "noite"
+
+
+def _no_periodo(periodo: str, coluna: str = "criado_em") -> str:
+    """Filtro SQL: criado hoje, no período (dia/noite) pedido."""
+    hora = f"CAST(strftime('%H',{coluna},'localtime') AS INTEGER)"
+    return (f"date({coluna},'localtime')={HOJE} AND "
+            + (f"{hora} < {HORA_NOITE}" if periodo == "dia" else f"{hora} >= {HORA_NOITE}"))
 
 
 def _usar(c, peca_id: int, look_id: int | None = None):
@@ -572,6 +585,7 @@ class PedidoLook(BaseModel):
     ocasiao: str | None = None
     clima: str | None = None
     origem: str = "pedido"  # "do_dia": look do dia da aba Início
+    automatico: bool = False  # look do dia pedido sozinho ao abrir o app: só se ainda não há um neste período
     pecas_escolhidas: list[int] = []  # "look com peças que eu escolher": entram nos 2 looks, a IA completa
 
 
@@ -588,6 +602,20 @@ def _usadas_recentes(c, dias: int = 7) -> list[str]:
 @app.post("/looks/sugerir", dependencies=auth, status_code=201)
 def sugerir_looks(p: PedidoLook):
     """A IA monta 2 looks com as peças do armário. Ainda sem imagem: só gera ao aprovar."""
+    periodo = None
+    if p.origem == "do_dia":
+        with db.conectar() as c:
+            periodo = _periodo_agora(c)
+            if p.automatico:  # no máximo 1 automático por período (dia/noite); só quando ela abre o app
+                ja = [r[0] for r in c.execute(
+                    f"SELECT id FROM looks WHERE origem='do_dia' AND {_no_periodo(periodo)} ORDER BY id")]
+                if ja:
+                    return [buscar_look(c, i) for i in ja
+                            if c.execute("SELECT status FROM looks WHERE id=?", (i,)).fetchone()[0]
+                            in ("sugerido", "guardado")]
+        p.pedido = " ".join(filter(None, [
+            p.pedido, "Look para o DIA (até umas 16h)." if periodo == "dia" else
+            "Look para a NOITE (a partir das 16h: jantar, encontro, sair)."]))
     with db.conectar() as c:
         armario = [db.linha_para_dict(r) for r in c.execute(
             SELECT_PECA + " WHERE p.status='ativa' AND p.nunca_sugerir=0 ORDER BY p.id")]
@@ -648,12 +676,17 @@ def montar_look(m: LookMontado):
 def looks_de_hoje():
     """Aba Início: o look do dia já montado hoje (sugestões ou o aprovado) e o look que ela marcou como usado."""
     with db.conectar() as c:
+        periodo = _periodo_agora(c)
         ids = [r[0] for r in c.execute(
-            "SELECT id FROM looks WHERE origem='do_dia' AND status IN ('sugerido','guardado') "
-            "AND date(criado_em,'localtime')=date('now','localtime') ORDER BY id")]
+            f"SELECT id FROM looks WHERE origem='do_dia' AND status IN ('sugerido','guardado') "
+            f"AND {_no_periodo(periodo)} ORDER BY id")]
+        ja_teve = c.execute(f"SELECT 1 FROM looks WHERE origem='do_dia' AND {_no_periodo(periodo)} LIMIT 1").fetchone()
         usado = c.execute(f"SELECT look_id FROM usos WHERE data={HOJE} AND look_id IS NOT NULL LIMIT 1").fetchone()
         return {"sugestoes": [buscar_look(c, i) for i in ids],
-                "usado": buscar_look(c, usado[0]) if usado else None}
+                "usado": buscar_look(c, usado[0]) if usado else None,
+                "periodo": periodo,
+                # o app monta sozinho ao abrir, uma vez por período (dia/noite), nunca sem ela abrir o app
+                "montar_automatico": ja_teve is None}
 
 
 @app.post("/looks/{look_id}/usei-hoje", dependencies=auth)
