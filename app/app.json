@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Guarda-roupa",
+    "name": "Meu Closet",
     "slug": "guarda-roupa",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -21,8 +21,8 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "Guarda-roupa",
-      "shortName": "Guarda-roupa",
+      "name": "Meu Closet",
+      "shortName": "Meu Closet",
       "themeColor": "#7B2D43",
       "backgroundColor": "#ffffff",
       "display": "standalone"
