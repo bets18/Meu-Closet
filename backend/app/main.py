@@ -444,11 +444,16 @@ def sugerir_looks(p: PedidoLook):
                  for r in c.execute("SELECT * FROM preferencias WHERE ativa=1")]
         fixas = _fixas(c, p.ocasiao) if p.ocasiao else []
         recentes = _usadas_recentes(c)
+        ja_sugeridos = None
+        if p.origem == "do_dia":  # tudo que já apareceu em looks (do dia ou pedidos) nas últimas 3 semanas
+            ja_sugeridos = [[int(x) for x in r[0].split(",")] for r in c.execute(
+                """SELECT group_concat(lp.peca_id) FROM looks l JOIN look_pecas lp ON lp.look_id=l.id
+                   WHERE l.criado_em >= datetime('now','-21 days') GROUP BY l.id ORDER BY l.id DESC LIMIT 40""")]
     if len(armario) < 2:
         raise HTTPException(409, "confirme algumas peças no armário antes de pedir looks")
     try:
         looks = ia.sugerir_looks(armario, p.pedido, p.ocasiao, p.clima, perfil[0] if perfil else None, prefs,
-                                 [i for i in fixas if any(a["id"] == i for a in armario)], recentes)
+                                 [i for i in fixas if any(a["id"] == i for a in armario)], recentes, ja_sugeridos)
     except ia.ErroIA as e:
         raise HTTPException(502, f"a IA não conseguiu montar os looks: {e}") from e
     with db.conectar() as c:

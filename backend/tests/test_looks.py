@@ -202,3 +202,9 @@ def test_clima_vira_vocabulario():
     assert ia.resumir_clima(31, 22, 70, 63)["vai_chover"]
     assert ia.resumir_clima(22, 15, 0, 0)["clima"] == "ameno"
     assert ia.resumir_clima(16, 9, 0, 3)["clima"] == "frio"
+
+
+def test_look_do_dia_pede_inovacao_e_nao_repetir():
+    p = ia.prompt_looks([], None, None, None, None, [], [], [], [[1, 2, 3]])
+    assert "MODO LOOK DO DIA" in p and "- [1, 2, 3]" in p
+    assert "MODO LOOK DO DIA" not in ia.prompt_looks([], None, None, None, None, [])

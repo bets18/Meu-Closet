@@ -233,7 +233,8 @@ PERFIL_PADRAO = (
 
 def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
                  perfil: str | None, preferencias: list[str], fixas: list[int] = (),
-                 recentes: list[str] = ()) -> str:
+                 recentes: list[str] = (), ja_sugeridos: list[list[int]] | None = None) -> str:
+    """ja_sugeridos != None: modo look do dia (inovar e não repetir combinações já mostradas)."""
     pecas = [{k: p.get(k) for k in CAMPOS_ARMARIO if p.get(k) not in (None, "", [])} for p in armario]
     linhas = []
     if pedido:
@@ -254,6 +255,17 @@ def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, c
                       "ou a peça única usadas nos últimos 3 dias, e nunca repita um look inteiro da semana. Calçado, "
                       "bolsa e as peças de sempre podem repetir. Se não houver opção, repita a peça usada há mais "
                       "tempo e diga na dica.\n" + "\n".join(f"- {r}" for r in recentes))
+    if ja_sugeridos is not None:
+        linhas.append(
+            "MODO LOOK DO DIA: aqui ela quer ser surpreendida, não o óbvio. Seja criativa e inovadora: "
+            "combinações inesperadas que ela não montaria sozinha, mistura de estilos (ex.: peça esportiva com "
+            "peça delicada), contraste de cores ou texturas, sobreposições, a peça esquecida no armário como "
+            "protagonista (poucos usos ou uso antigo) e um truque de styling na dica (amarrar, dobrar, por dentro, "
+            "abrir, usar ao contrário). Os 2 looks devem ser bem diferentes entre si e das combinações abaixo. "
+            "Continue respeitando as regras dela, a ocasião e o clima."
+            + ("\nCOMBINAÇÕES JÁ MOSTRADAS NAS ÚLTIMAS SEMANAS (não repita nenhuma, nem com uma peça só trocada; "
+               "mude pelo menos a parte de cima e a de baixo):\n" + "\n".join(f"- {s}" for s in ja_sugeridos)
+               if ja_sugeridos else ""))
     return f"""Você é a estilista pessoal dela e monta looks SÓ com as peças do armário abaixo.
 
 {chr(10).join(linhas) or "Sem pedido específico: sugira looks bonitos para o dia a dia."}
@@ -307,14 +319,16 @@ def validar_looks(bruto: dict, armario: list[dict], fixas: list[int] = ()) -> li
 
 def sugerir_looks(armario: list[dict], pedido: str | None = None, ocasiao: str | None = None,
                   clima: str | None = None, perfil: str | None = None, preferencias: list[str] = (),
-                  fixas: list[int] = (), recentes: list[str] = ()) -> list[dict]:
+                  fixas: list[int] = (), recentes: list[str] = (),
+                  ja_sugeridos: list[list[int]] | None = None) -> list[dict]:
     if config.IA_DE_MENTIRA:
         time.sleep(ATRASO_MENTIRA)
         return validar_looks({"looks": [
             {"pecas": _look_de_mentira(armario, 0), "nome": "Look de teste 1", "dica": "IA de mentira."},
             {"pecas": _look_de_mentira(armario, 1), "nome": "Look de teste 2", "dica": "IA de mentira."},
         ]}, armario, fixas)
-    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias), list(fixas), list(recentes))
+    prompt = prompt_looks(armario, pedido, ocasiao, clima, perfil, list(preferencias), list(fixas), list(recentes),
+                          ja_sugeridos)
     r = _chamar(config.MODELO_FICHA, [{"text": prompt}],
                 {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": "medium"}}, 180)
     try:
