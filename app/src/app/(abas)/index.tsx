@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import { LookEmpilhado } from '@/components/look';
 import { Botao, Escolha } from '@/components/ui';
@@ -32,6 +32,9 @@ export default function Inicio() {
   const [gastos, setGastos] = useState<Gastos | null>(null);
   const [periodo, setPeriodo] = useState<'dia' | 'noite' | null>(null);
   const [montarSozinho, setMontarSozinho] = useState(false);
+  // depois de montar, rola até as sugestões (elas aparecem embaixo, fora da tela)
+  const rolagem = useRef<ScrollViewInstance>(null);
+  const alturaSugestoes = useRef(0);
 
   const carregarHoje = useCallback(() => {
     api.hoje().then((h) => {
@@ -77,6 +80,9 @@ export default function Inicio() {
         origem: 'do_dia', ocasiao: ocasiao ?? undefined, clima: textoClima, automatico,
         pedido: compromisso.trim() ? `Compromisso de hoje: ${compromisso.trim()}` : undefined,
       }));
+      if (!automatico) {
+        setTimeout(() => rolagem.current?.scrollTo({ y: Math.max(0, alturaSugestoes.current - 8), animated: true }), 150);
+      }
     } catch (e: any) {
       if (!automatico) Alert.alert('Não deu para montar', e.message);
     } finally {
@@ -108,7 +114,7 @@ export default function Inicio() {
   const hoje = new Date();
 
   return (
-    <ScrollView style={{ backgroundColor: cor.fundo }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}
+    <ScrollView ref={rolagem} style={{ backgroundColor: cor.fundo }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}
       keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View>
         <Text style={st.titulo}>{saudacao()}!</Text>
@@ -162,12 +168,14 @@ export default function Inicio() {
         carregando={pensando} onPress={() => montar()} />
       {pensando && <Text style={st.sub}>A estilista está olhando o tempo e o seu armário…</Text>}
 
+      <View style={{ gap: 12 }} onLayout={(e) => { alturaSugestoes.current = e.nativeEvent.layout.y; }}>
       {sugestoes.map((l, n) => (
         <View key={l.id} style={st.cartao}>
           <View style={st.cabeca}>
             <Text style={st.nome}>{l.nome ?? `Opção ${n + 1}`}</Text>
             {l.status === 'sugerido' && (
               <Pressable hitSlop={10} onPress={() => setEditando(editando === l.id ? null : l.id)}
+                role="button" aria-label={editando === l.id ? 'Terminar de trocar peças' : 'Trocar peças deste look'}
                 style={[st.caneta, editando === l.id && { backgroundColor: cor.destaque }]}>
                 <Text style={[st.canetaTexto, editando === l.id && { color: '#fff' }]}>
                   {editando === l.id ? 'Pronto' : '✎'}
@@ -194,6 +202,7 @@ export default function Inicio() {
           )}
         </View>
       ))}
+      </View>
       <AvisoCredito orcamento={gastos?.orcamento ?? null} />
       {gastos && (
         <Text style={st.gasto}>
@@ -201,11 +210,16 @@ export default function Inicio() {
           {gastos.mes.imagens === 1 ? 'imagem' : 'imagens'}). Estimativa; o valor exato fica no AI Studio.
         </Text>
       )}
+      {/* raramente usado (trocar a senha ou o endereço), por isso fica no fim e não no topo das abas */}
+      <Pressable hitSlop={8} role="link" onPress={() => router.push('/entrar')}>
+        <Text style={st.ajustes}>Endereço e senha do app ›</Text>
+      </Pressable>
     </ScrollView>
   );
 }
 
 const st = StyleSheet.create({
+  ajustes: { fontSize: 13, color: cor.destaque, textAlign: 'center', paddingVertical: 8 },
   gasto: { fontSize: 12, color: cor.textoSuave, textAlign: 'center', marginTop: 8 },
   titulo: { fontSize: 24, fontWeight: '700', color: cor.texto },
   sub: { fontSize: 13, color: cor.textoSuave },
@@ -214,7 +228,7 @@ const st = StyleSheet.create({
   temp: { fontSize: 30, fontWeight: '700', color: cor.texto },
   min: { fontSize: 18, fontWeight: '400', color: cor.textoSuave },
   climaTexto: { fontSize: 14, color: cor.texto },
-  caixa: { minHeight: 48, borderWidth: 1, borderColor: cor.borda, borderRadius: 12, padding: 12, fontSize: 15, color: cor.texto },
+  caixa: { minHeight: 48, borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 12, padding: 12, fontSize: 16, color: cor.texto },
   cartao: { gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: cor.borda },
   cabeca: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   nome: { fontSize: 17, fontWeight: '700', color: cor.texto, flex: 1 },

@@ -1,7 +1,8 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Botao, Chip, Escolha, FotoPeca } from '@/components/ui';
 import { api, type Orcamento, type Peca, type Vocabulario } from '@/lib/api';
@@ -22,20 +23,33 @@ export default function DetalhePeca() {
   const [modoIA, setModoIA] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [orcamento, setOrcamento] = useState<Orcamento | null>(null);
+  const [erro, setErro] = useState('');
+  const navigation = useNavigation();
+  const bordas = useSafeAreaInsets();
+  const mudou = Object.keys(rascunho).length > 0;
+
+  // mudou a ficha e tocou em Voltar sem salvar: pergunta antes de perder as mudanças (heurística 5, prevenir erros)
+  usePreventRemove(mudou && !ocupado, ({ data }) => {
+    Alert.alert('Sair sem salvar?', 'Você mudou a ficha desta peça e ainda não salvou.', [
+      { text: 'Continuar editando', style: 'cancel' },
+      { text: 'Sair sem salvar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
   // No iOS o cabeçalho é translúcido e fica por cima do conteúdo: empurra a tela para baixo dele.
   const alturaCabecalho = useHeaderHeight();
   const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
 
   useEffect(() => {
-    api.peca(Number(id)).then(setPeca);
-    api.vocabulario().then(setVocab);
+    api.peca(Number(id)).then(setPeca).catch((e) => setErro(e.message));
+    api.vocabulario().then(setVocab).catch((e) => setErro(e.message));
     api.gastos().then((g) => setOrcamento(g.orcamento)).catch(() => {});
   }, [id]);
 
-  if (!peca || !vocab) return <Text style={{ padding: 24, paddingTop: 24 + topo, color: cor.textoSuave }}>Carregando…</Text>;
+  if (!peca || !vocab) {
+    return <Text style={{ padding: 24, paddingTop: 24 + topo, color: cor.textoSuave }}>{erro || 'Carregando…'}</Text>;
+  }
 
   const v = { ...peca, ...rascunho };
-  const mudou = Object.keys(rascunho).length > 0;
   const set = (campo: keyof Peca) => (valor: any) => setRascunho((r) => ({ ...r, [campo]: valor }));
 
   async function executar(acao: () => Promise<Peca | unknown>, depois?: () => void) {
@@ -53,7 +67,7 @@ export default function DetalhePeca() {
       if (r && typeof r === 'object' && 'id' in r) setPeca(r as Peca);
       depois?.();
     } catch (e: any) {
-      Alert.alert('Ops', e.message);
+      Alert.alert('Não deu certo', e.message);
     } finally {
       setOcupado(false);
     }
@@ -78,7 +92,7 @@ export default function DetalhePeca() {
             api.refazerFotoIA(peca!.id)
               .then(() => api.peca(peca!.id))
               .then(setPeca)
-              .catch((e) => Alert.alert('Ops', e.message)),
+              .catch((e) => Alert.alert('Não deu certo', e.message)),
         },
       ],
     );
@@ -92,9 +106,10 @@ export default function DetalhePeca() {
     <>
       <Stack.Screen options={{ title: rotulo(v.tipo) }} />
       <ScrollView
+        style={{ backgroundColor: cor.fundo }} // fundo branco: os chips cinza (não escolhidos) ficam visíveis
         contentInsetAdjustmentBehavior="never"
         automaticallyAdjustKeyboardInsets // o campo em que você digita sobe acima do teclado
-        contentContainerStyle={{ padding: 16, paddingTop: 16 + topo, gap: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+        contentContainerStyle={{ padding: 16, paddingTop: 16 + topo, gap: 14, paddingBottom: mudou ? 140 : 60 }} keyboardShouldPersistTaps="handled">
         <FotoPeca peca={peca} modoIA={modoIA} estilo={{ width: '70%', alignSelf: 'center' }} />
         <View style={st.linha}>
           <Chip texto="Foto IA" ativo={modoIA} onPress={() => setModoIA(true)} />
@@ -194,8 +209,8 @@ export default function DetalhePeca() {
         </Campo>
 
         <View style={{ gap: 8, marginTop: 8 }}>
-          {peca.status === 'em_revisao' && (
-            <Botao titulo={mudou ? 'Salvar e mandar para o armário' : 'Está certo: mandar para o armário'}
+          {peca.status === 'em_revisao' && !mudou && (
+            <Botao titulo="Está certo: mandar para o armário"
               carregando={ocupado} onPress={() => executar(() => api.confirmar(peca.id), () => router.back())} />
           )}
           {peca.status === 'ativa' && (
@@ -206,20 +221,35 @@ export default function DetalhePeca() {
               <Botao titulo="Usei hoje" tipo="contorno" carregando={ocupado} onPress={() => executar(() => api.usei(peca.id))} />
             )
           )}
-          {mudou && peca.status !== 'em_revisao' && (
-            <Botao titulo="Salvar mudanças" carregando={ocupado} onPress={() => executar(async () => null)} />
+          {peca.status === 'arquivada' && (
+            <Botao titulo="Voltar para o armário" carregando={ocupado}
+              onPress={() => executar(() => api.restaurar(peca.id))} />
           )}
           {(peca.status === 'em_revisao' || peca.status === 'erro') && (
             <Botao titulo="Pedir para a IA ler de novo" tipo="texto"
               onPress={() => executar(() => api.tentarDeNovo(peca.id), () => router.back())} />
           )}
-          <Botao titulo="Arquivar peça" tipo="texto"
-            onPress={() => Alert.alert('Arquivar?', 'Ela sai do armário e dos looks, mas não é apagada.', [
+          {peca.status !== 'arquivada' && <Botao titulo="Arquivar peça" tipo="texto"
+            onPress={() => Alert.alert('Arquivar?', 'Ela sai do armário e dos looks, mas não é apagada: dá para trazer de volta em Armário › Arquivadas.', [
               { text: 'Cancelar', style: 'cancel' },
               { text: 'Arquivar', style: 'destructive', onPress: () => executar(() => api.arquivar(peca.id), () => router.back()) },
-            ])} />
+            ])} />}
         </View>
       </ScrollView>
+      {/* com mudança na ficha, o Salvar fica sempre à vista embaixo (não precisa rolar até o fim) */}
+      {mudou && (
+        <View style={[st.rodape, { paddingBottom: 12 + bordas.bottom }]}>
+          {peca.status === 'em_revisao' ? (
+            <Botao titulo="Salvar e mandar para o armário" carregando={ocupado}
+              onPress={() => executar(() => api.confirmar(peca.id), () => router.back())} />
+          ) : (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Botao titulo="Desfazer" tipo="contorno" desativado={ocupado} onPress={() => setRascunho({})} />
+              <Botao titulo="Salvar mudanças" carregando={ocupado} estilo={{ flex: 1 }} onPress={() => executar(async () => null)} />
+            </View>
+          )}
+        </View>
+      )}
     </>
   );
 }
@@ -243,5 +273,7 @@ const st = StyleSheet.create({
   avisoTitulo: { fontWeight: '600', color: '#8A4B00' },
   avisoTexto: { color: '#8A4B00', fontSize: 13 },
   rotulo: { fontSize: 13, fontWeight: '600', color: cor.textoSuave },
-  campo: { borderWidth: 1, borderColor: cor.borda, borderRadius: 10, padding: 10, minHeight: 60, fontSize: 14 },
+  rodape: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12,
+    backgroundColor: cor.fundo, borderTopWidth: 1, borderTopColor: cor.borda },
+  campo: { borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 10, padding: 10, minHeight: 60, fontSize: 16, color: cor.texto },
 });

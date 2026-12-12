@@ -55,12 +55,15 @@ export function LookEmpilhado({ pecas, editando, aoTrocar, largura = 105 }: {
     <Pressable
       key={p.id}
       disabled={!editando}
+      role={editando ? 'button' : undefined}
+      aria-label={editando ? `Trocar ${rotulo(p.tipo)}` : rotulo(p.tipo)}
       onPress={() => setEscolhendo({ papel: p.papel ?? undefined, trocar: p.id })}
       style={{ width: w }}>
       <FotoPeca peca={p} modoIA semAviso estilo={{ width: w, backgroundColor: 'transparent' }} />
       {editando && (
         <>
-          <Pressable hitSlop={8} style={st.tirar} onPress={() => aoTrocar?.(ids.filter((i) => i !== p.id))}>
+          <Pressable hitSlop={8} style={st.tirar} role="button" aria-label={`Tirar ${rotulo(p.tipo)} do look`}
+            onPress={() => aoTrocar?.(ids.filter((i) => i !== p.id))}>
             <Text style={st.tirarTexto}>✕</Text>
           </Pressable>
           <Text style={st.trocar}>trocar</Text>
@@ -138,7 +141,8 @@ function EscolherPeca({ aberto, papelInicial, jaNoLook, aoEscolher, aoFechar }: 
           contentContainerStyle={{ padding: 8 }}
           ListEmptyComponent={<Text style={st.vazio}>Nenhuma peça desse tipo no armário.</Text>}
           renderItem={({ item }) => (
-            <Pressable style={{ width: '33.33%', padding: 4 }} onPress={() => aoEscolher(item)}>
+            <Pressable style={{ width: '33.33%', padding: 4 }} onPress={() => aoEscolher(item)}
+              role="button" aria-label={`Escolher ${rotulo(item.tipo)}`}>
               <FotoPeca peca={item} modoIA semAviso />
               <Text style={st.nome} numberOfLines={1}>{rotulo(item.tipo)}</Text>
             </Pressable>

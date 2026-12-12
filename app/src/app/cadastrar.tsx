@@ -139,13 +139,15 @@ export default function Cadastrar() {
         renderItem={({ item }) => {
           const sel = selecionados.indexOf(item.id);
           return (
-            <Pressable onPress={() => alternar(item.id)} style={[st.celula, sel >= 0 && st.celulaSel]}>
+            <Pressable onPress={() => alternar(item.id)} style={[st.celula, sel >= 0 && st.celulaSel]}
+              role="button" aria-selected={sel >= 0}
+              aria-label={`Peça com ${item.fotos.length} ${item.fotos.length === 1 ? 'foto' : 'fotos'}${sel >= 0 ? `, selecionada (${sel + 1}ª)` : ''}`}>
               <Image source={{ uri: item.fotos[0].uri }} style={st.miniatura} contentFit="cover" />
               {item.fotos.length > 1 && <Text style={st.selo}>{item.fotos.length} fotos</Text>}
               {!!item.obs && <Text style={st.seloObs}>✎ obs</Text>}
               {sel >= 0 && <Text style={st.ordem}>{sel + 1}</Text>}
-              <Pressable hitSlop={8} onPress={() => remover(item.id)} style={st.x}>
-                <Text style={{ color: '#fff', fontSize: 12 }}>✕</Text>
+              <Pressable hitSlop={10} onPress={() => remover(item.id)} style={st.x} role="button" aria-label="Remover esta peça">
+                <Text style={{ color: '#fff', fontSize: 14 }}>✕</Text>
               </Pressable>
             </Pressable>
           );
@@ -157,6 +159,7 @@ export default function Cadastrar() {
           <TextInput
             style={st.obs}
             placeholder="Observação (opcional): ex. vai quase até o chão, amarra no pescoço"
+            placeholderTextColor={cor.textoSuave}
             value={umSelecionado.obs}
             onChangeText={(t) => mudarObs(umSelecionado.id, t)}
             multiline
@@ -195,9 +198,9 @@ const st = StyleSheet.create({
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
   ordem: { position: 'absolute', bottom: 10, right: 10, backgroundColor: cor.destaque, color: '#fff', fontWeight: '700',
     width: 22, height: 22, borderRadius: 11, textAlign: 'center', lineHeight: 22, overflow: 'hidden' },
-  x: { position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', width: 22, height: 22,
-    borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  x: { position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', width: 28, height: 28,
+    borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   rodape: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 12, paddingBottom: 32, gap: 8,
     backgroundColor: cor.fundo, borderTopWidth: 1, borderTopColor: cor.borda },
-  obs: { borderWidth: 1, borderColor: cor.borda, borderRadius: 10, padding: 10, minHeight: 44, fontSize: 14 },
+  obs: { borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 10, padding: 10, minHeight: 44, fontSize: 16, color: cor.texto },
 });

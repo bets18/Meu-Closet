@@ -61,7 +61,7 @@ export default function Manequim() {
           </Text>
         )}
 
-        <Text style={st.rotulo}>1. Uma foto sua de corpo inteiro (recomendado)</Text>
+        <Text style={st.rotulo}>1. Uma foto sua de corpo inteiro (opcional)</Text>
         <Text style={st.sub}>De frente, em pé, com roupa justa e boa luz. Ela só é enviada ao Gemini para criar a modelo.</Text>
         {foto && <Image source={{ uri: foto.uri }} style={[st.imagem, { width: '50%' }]} contentFit="cover" />}
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -85,6 +85,6 @@ export default function Manequim() {
 const st = StyleSheet.create({
   rotulo: { fontSize: 15, fontWeight: '600', color: cor.texto },
   sub: { fontSize: 13, color: cor.textoSuave },
-  caixa: { minHeight: 72, borderWidth: 1, borderColor: cor.borda, borderRadius: 12, padding: 12, fontSize: 15, color: cor.texto },
+  caixa: { minHeight: 72, borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 12, padding: 12, fontSize: 16, color: cor.texto },
   imagem: { width: '100%', aspectRatio: 3 / 4, borderRadius: 14, backgroundColor: cor.fundoSuave, alignSelf: 'center' },
 });

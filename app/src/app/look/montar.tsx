@@ -70,5 +70,5 @@ export default function MontarLook() {
 
 const st = StyleSheet.create({
   sub: { fontSize: 13, color: cor.textoSuave },
-  caixa: { borderWidth: 1, borderColor: cor.borda, borderRadius: 12, padding: 12, fontSize: 15, color: cor.texto },
+  caixa: { borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 12, padding: 12, fontSize: 16, color: cor.texto },
 });

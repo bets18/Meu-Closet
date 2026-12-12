@@ -15,7 +15,7 @@ export default function Looks() {
 
   const carregar = useCallback(() => {
     api.looks().then((l) => { setLooks(l); setErro(''); })
-      .catch((e) => setErro(e.message === 'Network request failed' ? 'Sem conexão com o servidor' : e.message));
+      .catch((e) => setErro(e.message));
   }, []);
   useFocusEffect(carregar);
 

@@ -119,3 +119,18 @@ def test_lote_grande_em_partes_e_pendentes(cliente):
     assert cliente.post("/pecas/confirmar-todas", params={"lote": lote}).json()["confirmadas"] == 2
     assert cliente.get("/lotes/pendentes").json()["total"] == 0
     assert len(cliente.get("/pecas").json()) == 2
+
+
+def test_arquivar_e_trazer_de_volta(cliente):
+    r = cliente.post("/pecas/lote", files=[("fotos", ("a.jpg", foto(), "image/jpeg"))])
+    pid = r.json()["pecas"][0]
+    esperar(lambda: cliente.get(f"/pecas/{pid}").json()["status"] == "em_revisao")
+    cliente.post(f"/pecas/{pid}/confirmar")
+    assert cliente.post(f"/pecas/{pid}/restaurar").status_code == 409  # só peça arquivada volta
+
+    assert cliente.delete(f"/pecas/{pid}").json()["status"] == "arquivada"
+    assert cliente.get("/pecas").json() == []
+    assert [p["id"] for p in cliente.get("/pecas", params={"status": "arquivada"}).json()] == [pid]
+
+    assert cliente.post(f"/pecas/{pid}/restaurar").json()["status"] == "ativa"
+    assert [p["id"] for p in cliente.get("/pecas").json()] == [pid]

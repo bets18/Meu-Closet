@@ -136,7 +136,8 @@ export default function NovoLook() {
                   <Text style={[st.rotulo, { flex: 1 }]}>
                     {fixas.length ? `Peças de sempre (${rotulo(ocasiao)}):` : `Tem peça que você sempre usa (${rotulo(ocasiao)})? Toque no ✎`}
                   </Text>
-                  <Pressable hitSlop={10} onPress={() => setEditandoFixas(!editandoFixas)}
+                  <Pressable hitSlop={10} onPress={() => setEditandoFixas(!editandoFixas)} role="button"
+                    aria-label={editandoFixas ? 'Terminar de editar peças de sempre' : 'Editar peças de sempre'}
                     style={[st.caneta, editandoFixas && { backgroundColor: cor.destaque }]}>
                     <Text style={[st.canetaTexto, editandoFixas && { color: '#fff' }]}>{editandoFixas ? 'Pronto' : '✎'}</Text>
                   </Pressable>
@@ -152,7 +153,7 @@ export default function NovoLook() {
         )}
         <Botao titulo={looks.length ? 'Sugerir outros 2' : 'Sugerir 2 looks'} carregando={pensando} onPress={sugerir} />
         {pensando && <Text style={st.sub}>A estilista está olhando o seu armário…</Text>}
-        <Pressable onPress={() => router.push('/regras')}>
+        <Pressable onPress={() => router.push('/regras')} role="link">
           <Text style={st.link}>Suas regras para a estilista ({regras}) ›</Text>
         </Pressable>
 
@@ -160,7 +161,8 @@ export default function NovoLook() {
           <View key={l.id} style={st.cartao}>
             <View style={st.cabeca}>
               <Text style={st.nome}>{l.nome ?? `Look ${n + 1}`}</Text>
-              <Pressable hitSlop={10} onPress={() => setEditando(editando === l.id ? null : l.id)}
+              <Pressable hitSlop={10} onPress={() => setEditando(editando === l.id ? null : l.id)} role="button"
+                aria-label={editando === l.id ? 'Terminar de trocar peças' : 'Trocar peças deste look'}
                 style={[st.caneta, editando === l.id && { backgroundColor: cor.destaque }]}>
                 <Text style={[st.canetaTexto, editando === l.id && { color: '#fff' }]}>{editando === l.id ? 'Pronto' : '✎'}</Text>
               </Pressable>
@@ -196,7 +198,7 @@ export default function NovoLook() {
 
 const st = StyleSheet.create({
   rotulo: { fontSize: 14, fontWeight: '600', color: cor.texto },
-  caixa: { minHeight: 64, borderWidth: 1, borderColor: cor.borda, borderRadius: 12, padding: 12, fontSize: 15, color: cor.texto },
+  caixa: { minHeight: 64, borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 12, padding: 12, fontSize: 16, color: cor.texto },
   sub: { fontSize: 13, color: cor.textoSuave },
   cartao: { gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: cor.borda, marginTop: 8 },
   cabeca: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

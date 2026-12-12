@@ -6,7 +6,8 @@ export const cor = {
   texto: '#111111',
   textoSuave: '#6B6B6B',
   destaque: '#7B2D43',
-  borda: '#E2E2E2',
+  borda: '#E2E2E2', // linhas de cartões e divisórias
+  bordaCampo: '#949494', // contorno das caixas de texto (contraste 3:1 no branco, regra WCAG 1.4.11)
   ok: '#2E7D32',
   erro: '#C62828',
 };
