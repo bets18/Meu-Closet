@@ -734,10 +734,11 @@ class PecasLook(BaseModel):
 
 @app.put("/looks/{look_id}/pecas", dependencies=auth)
 def trocar_pecas_look(look_id: int, b: PecasLook):
-    """A canetinha: troca, tira ou põe peças antes de aprovar."""
+    """A canetinha: troca, tira ou põe peças, antes ou depois da imagem.
+    Depois da imagem, ela continua a antiga até você pedir uma nova (que vira mais uma versão)."""
     with db.conectar() as c:
-        if buscar_look(c, look_id)["imagem_status"] in ("pendente", "pronta"):
-            raise HTTPException(409, "esse look já tem imagem; peça um novo para mudar as peças")
+        if buscar_look(c, look_id)["imagem_status"] == "pendente":
+            raise HTTPException(409, "a imagem ainda está sendo feita; espere ela ficar pronta para trocar peças")
         _gravar_pecas(c, look_id, b.pecas)
         return buscar_look(c, look_id)
 
