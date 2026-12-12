@@ -496,6 +496,12 @@ def arquivar(peca_id: int):
     return _mudar_status(peca_id, ("ativa", "em_revisao", "erro"), "arquivada")
 
 
+@app.post("/pecas/{peca_id}/restaurar", dependencies=auth)
+def restaurar(peca_id: int):
+    """Traz de volta para o armário uma peça arquivada."""
+    return _mudar_status(peca_id, ("arquivada",), "ativa")
+
+
 HOJE = "date('now','localtime')"
 HORA_NOITE = 16  # look do dia: "dia" até as 16h, "noite" depois
 

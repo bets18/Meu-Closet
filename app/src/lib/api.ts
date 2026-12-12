@@ -158,9 +158,14 @@ async function abrirSessaoFotos(url: string, senha: string) {
 
 export async function salvarCredenciais(url: string, senha: string) {
   const limpa = url.trim().replace(/\/+$/, '');
-  const r = await fetch(`${limpa}/vocabulario`, { headers: { 'X-Senha': senha } });
+  let r: Response;
+  try {
+    r = await fetch(`${limpa}/vocabulario`, { headers: { 'X-Senha': senha } });
+  } catch {
+    throw new Error('Não achei o app nesse endereço. Confira o endereço e a internet.');
+  }
   if (r.status === 401) throw new Error('Senha errada');
-  if (!r.ok) throw new Error(`O servidor respondeu ${r.status}`);
+  if (!r.ok) throw new Error(mensagemAmigavel(r.status));
   await guardar.gravar(CHAVE_URL, limpa);
   await guardar.gravar(CHAVE_SENHA, senha);
   cache = { url: limpa, senha };
@@ -173,17 +178,44 @@ export async function sair() {
   cache = null;
 }
 
+export const SEM_CONEXAO = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
+
+/**
+ * Erro do servidor em linguagem simples, dizendo o que fazer (heurística 9 de Nielsen).
+ * O detalhe técnico da IA ("...: 503 UNAVAILABLE") fica de fora; o resto das mensagens do servidor já é em português.
+ */
+export function mensagemAmigavel(status: number, detalhe?: unknown): string {
+  let texto = typeof detalhe === 'string' ? detalhe : '';
+  if (status === 401) return 'Senha errada. Confira em "Endereço e senha do app", no fim do Início.';
+  if (status === 402) return texto ? maiuscula(texto) + '.' : 'O crédito de imagens do mês acabou.';
+  if (status === 502 || status === 503 || status === 504) {
+    if (texto.includes(':')) texto = texto.slice(0, texto.indexOf(':'));
+    return `${maiuscula(texto || 'o servidor não respondeu')}. Pode ser que a IA esteja ocupada: tente de novo em instantes.`;
+  }
+  if (status >= 500) return 'O servidor teve um problema. Tente de novo em instantes.';
+  const status409 = texto.match(/^a peça está '(\w+)'$/);
+  if (status409) return `Não dá para fazer isso com a peça agora (ela está: ${status409[1].replace('_', ' ')}). Volte e abra de novo.`;
+  return texto ? maiuscula(texto) : `Algo deu errado (erro ${status}). Tente de novo.`;
+}
+
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 async function chamar<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   const { url, senha } = await credenciais();
   const headers: Record<string, string> = { 'X-Senha': senha, ...(init.headers as Record<string, string>) };
   if (init.body && !(init.body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const r = await fetch(`${url}${caminho}`, { ...init, headers });
+  let r: Response;
+  try {
+    r = await fetch(`${url}${caminho}`, { ...init, headers });
+  } catch {
+    throw new Error(SEM_CONEXAO);
+  }
   if (!r.ok) {
-    let msg = `Erro ${r.status}`;
+    let detalhe: unknown;
     try {
-      msg = (await r.json()).detail ?? msg;
+      detalhe = (await r.json()).detail;
     } catch {}
-    throw new Error(msg);
+    throw new Error(mensagemAmigavel(r.status, detalhe));
   }
   if (init.method && init.method !== 'GET' && caminho !== '/fila/trabalhar') cutucarFila();
   if (r.status === 204) return undefined as T;
@@ -226,9 +258,9 @@ async function enviarFormulario<T>(caminho: string, form: FormData): Promise<T> 
         corpo = JSON.parse(xhr.responseText);
       } catch {}
       if (xhr.status >= 200 && xhr.status < 300) resolve(corpo as T);
-      else reject(new Error(corpo?.detail ?? `Erro ${xhr.status}`));
+      else reject(new Error(mensagemAmigavel(xhr.status, corpo?.detail)));
     };
-    xhr.onerror = () => reject(new Error('Sem conexão com o servidor'));
+    xhr.onerror = () => reject(new Error(SEM_CONEXAO));
     xhr.ontimeout = () => reject(new Error('O servidor demorou demais para responder'));
     xhr.send(form);
   });
@@ -336,6 +368,7 @@ export const api = {
   decidirSemelhanca: (id: number, outra: number, decisao: 'mesma' | 'parecidas' | 'diferentes') =>
     chamar<Peca>(`/pecas/${id}/semelhantes/${outra}`, { method: 'POST', body: JSON.stringify({ decisao }) }),
   arquivar: (id: number) => chamar<Peca>(`/pecas/${id}`, { method: 'DELETE' }),
+  restaurar: (id: number) => chamar<Peca>(`/pecas/${id}/restaurar`, { method: 'POST' }),
   usei: (id: number) => chamar<Peca>(`/pecas/${id}/usos`, { method: 'POST' }),
   desfazerUsei: (id: number) => chamar<Peca>(`/pecas/${id}/usos/hoje`, { method: 'DELETE' }),
   useiLook: (id: number) => chamar<Look>(`/looks/${id}/usei-hoje`, { method: 'POST' }),

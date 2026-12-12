@@ -23,6 +23,7 @@ export default function Armario() {
   const [ordem, setOrdem] = useState('recentes');
   const [modoIA, setModoIA] = useState(true);
   const [mostrarCores, setMostrarCores] = useState(false);
+  const [arquivadas, setArquivadas] = useState(false); // ver as peças arquivadas (dá para trazer de volta)
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -30,7 +31,7 @@ export default function Armario() {
     setCarregando(true);
     try {
       const [lista, pend, voc] = await Promise.all([
-        api.listar({ papel, cor: corFiltro, ordem }),
+        api.listar({ papel, cor: corFiltro, ordem, status: arquivadas ? 'arquivada' : undefined }),
         api.lote('pendentes'),
         vocab ? Promise.resolve(vocab) : api.vocabulario(),
       ]);
@@ -40,11 +41,11 @@ export default function Armario() {
       setVocab(voc);
       setErro('');
     } catch (e: any) {
-      setErro(e.message === 'Network request failed' ? 'Sem conexão com o servidor' : e.message);
+      setErro(e.message);
     } finally {
       setCarregando(false);
     }
-  }, [papel, corFiltro, ordem, vocab]);
+  }, [papel, corFiltro, ordem, vocab, arquivadas]);
 
   useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
   // enquanto a IA lê peças recém-cadastradas, atualiza sozinho (só com a aba aberta)
@@ -75,11 +76,17 @@ export default function Armario() {
         ))}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={st.filtros}>
-        <Chip texto={corFiltro ? `Cor: ${rotulo(corFiltro)}` : 'Cor'} ativo={!!corFiltro || mostrarCores}
+        <Chip texto={corFiltro ? `Cor: ${rotulo(corFiltro)} ✕` : 'Cor'} ativo={!!corFiltro || mostrarCores}
           onPress={() => (corFiltro ? setCorFiltro(undefined) : setMostrarCores(!mostrarCores))} />
         {ORDENS.map((o) => <Chip key={o.id} texto={o.nome} ativo={ordem === o.id} onPress={() => setOrdem(o.id)} />)}
-        <Chip texto={modoIA ? 'Foto IA' : 'Original'} onPress={() => setModoIA(!modoIA)} />
+        <Chip texto="Arquivadas" ativo={arquivadas} onPress={() => setArquivadas(!arquivadas)} />
       </ScrollView>
+      {/* mesma chave da tela Peça: as duas opções à vista, a escolhida em destaque */}
+      <View style={st.chave}>
+        <Text style={st.chaveRotulo}>Mostrar:</Text>
+        <Chip texto="Foto IA" ativo={modoIA} onPress={() => setModoIA(true)} />
+        <Chip texto="Original" ativo={!modoIA} onPress={() => setModoIA(false)} />
+      </View>
       {mostrarCores && !corFiltro && vocab && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={st.filtros}>
           {vocab.cor.map((c) => (
@@ -98,14 +105,16 @@ export default function Armario() {
         ListEmptyComponent={
           !carregando && !erro ? (
             <Text style={st.vazio}>
-              {papel || corFiltro ? 'Nenhuma peça com esse filtro.' : 'Seu armário está vazio. Cadastre peças no +.'}
+              {arquivadas ? 'Nenhuma peça arquivada.'
+                : papel || corFiltro ? 'Nenhuma peça com esse filtro.' : 'Seu armário está vazio. Cadastre peças no +.'}
             </Text>
           ) : undefined
         }
         renderItem={({ item }) => (
-          <Pressable style={st.celula} onPress={() => router.push(`/peca/${item.id}`)}>
+          <Pressable style={st.celula} onPress={() => router.push(`/peca/${item.id}`)} role="button"
+            aria-label={`${rotulo(item.tipo)} ${rotulo(item.cor_principal)}, usada ${item.usos} ${item.usos === 1 ? 'vez' : 'vezes'}`}>
             <FotoPeca peca={item} modoIA={modoIA} />
-            <Text style={st.usos}>{item.usos}×</Text>
+            <Text style={st.usos}>usada {item.usos}×</Text>
             <Text style={st.nome} numberOfLines={1}>{rotulo(item.tipo)}</Text>
           </Pressable>
         )}
@@ -118,6 +127,8 @@ const st = StyleSheet.create({
   faixa: { backgroundColor: cor.destaque, padding: 12 },
   faixaTexto: { color: '#fff', fontWeight: '600', textAlign: 'center' },
   filtros: { gap: 6, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2, alignItems: 'center' },
+  chave: { flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: 12, paddingTop: 6 },
+  chaveRotulo: { fontSize: 13, color: cor.textoSuave },
   vazio: { color: cor.textoSuave, textAlign: 'center', padding: 32 },
   celula: { flex: 1 / 3, padding: 4 },
   usos: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.9)', fontSize: 11,

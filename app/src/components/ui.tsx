@@ -15,6 +15,10 @@ export function Botao({ titulo, onPress, tipo = 'cheio', carregando, desativado,
     <Pressable
       onPress={onPress}
       disabled={off}
+      role="button"
+      aria-label={titulo}
+      aria-disabled={off}
+      aria-busy={carregando}
       style={({ pressed }) => [s.botao, s[tipo], (pressed || off) && { opacity: 0.6 }, estilo]}>
       {carregando ? (
         <ActivityIndicator color={tipo === 'cheio' ? '#fff' : cor.destaque} />
@@ -27,7 +31,8 @@ export function Botao({ titulo, onPress, tipo = 'cheio', carregando, desativado,
 
 export function Chip({ texto, ativo, onPress }: { texto: string; ativo?: boolean; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[s.chip, ativo && s.chipAtivo]}>
+    <Pressable onPress={onPress} role="button" aria-label={texto} aria-selected={!!ativo}
+      hitSlop={{ top: 4, bottom: 4 }} style={[s.chip, ativo && s.chipAtivo]}>
       <Text style={[s.chipTexto, ativo && { color: '#fff' }]}>{texto}</Text>
     </Pressable>
   );
@@ -89,9 +94,9 @@ export const s = StyleSheet.create({
   contorno: { borderWidth: 1.5, borderColor: cor.destaque },
   texto: {},
   botaoTexto: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  chip: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: cor.fundoSuave },
+  chip: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 999, backgroundColor: cor.fundoSuave },
   chipAtivo: { backgroundColor: cor.destaque },
-  chipTexto: { fontSize: 13, color: cor.texto },
+  chipTexto: { fontSize: 14, color: cor.texto },
   foto: { backgroundColor: cor.fundoFoto, borderRadius: 12, overflow: 'hidden', aspectRatio: 3 / 4 },
   semIA: { position: 'absolute', bottom: 6, left: 6, right: 6, fontSize: 10, color: cor.textoSuave, textAlign: 'center',
     backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 6, paddingVertical: 2 },

@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { Botao, FotoPeca } from '@/components/ui';
@@ -53,11 +53,27 @@ export default function ConferirLote() {
     }, [carregar]),
   );
 
+  // pede confirmação quando há peça com dúvida da IA ou parecida com outra (heurística 5, prevenir erros)
+  function pedirConfirmarTodas() {
+    const revisar = lote?.pecas.filter((p) => p.status === 'em_revisao'
+      && ((p.confianca && p.confianca !== 'alta' && p.duvidas.length > 0) || p.semelhantes_a_conferir > 0)) ?? [];
+    if (!revisar.length) return confirmarTodas();
+    const n = revisar.length;
+    Alert.alert(
+      'Confirmar mesmo assim?',
+      `${n} ${n === 1 ? 'peça tem' : 'peças têm'} dúvida da IA ou ${n === 1 ? 'parece' : 'parecem'} com outra (marcadas com ⚠ ou ⧉). `
+        + 'Se confirmar, vão para o armário como estão.',
+      [{ text: 'Conferir antes', style: 'cancel' }, { text: 'Confirmar todas', onPress: confirmarTodas }],
+    );
+  }
+
   async function confirmarTodas() {
     setConfirmando(true);
     try {
       await api.confirmarTodas(id === 'pendentes' ? undefined : id);
       router.replace('/armario');
+    } catch (e: any) {
+      Alert.alert('Não deu para confirmar', e.message);
     } finally {
       setConfirmando(false);
     }
@@ -102,7 +118,7 @@ export default function ConferirLote() {
         <View style={st.rodape}>
           <Botao
             titulo={`Está tudo certo: confirmar ${paraConferir}`}
-            onPress={confirmarTodas}
+            onPress={pedirConfirmarTodas}
             carregando={confirmando}
           />
         </View>
@@ -116,6 +132,7 @@ function Linha({ peca, aoMudar }: { peca: Peca; aoMudar: () => void }) {
   return (
     <Pressable
       onPress={() => peca.status !== 'processando' && router.push(`/peca/${peca.id}`)}
+      role="button" aria-label={`${peca.tipo ? rotulo(peca.tipo) : 'Peça'}: ${STATUS_TEXTO[peca.status]}`}
       style={({ pressed }) => [st.linha, pressed && { opacity: 0.7 }]}>
       <FotoPeca peca={peca} modoIA semAviso estilo={{ width: 64 }} />
       <View style={{ flex: 1, gap: 2 }}>

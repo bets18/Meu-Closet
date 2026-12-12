@@ -51,6 +51,7 @@ export default function Regras() {
         <Text style={st.sub}>A estilista segue estas regras em todo look. Os “Não gostei” também aparecem aqui.</Text>
         <TextInput style={st.caixa} value={texto} onChangeText={setTexto} multiline
           placeholder="ex.: decote grande; vestido longo; salto" placeholderTextColor={cor.textoSuave} />
+        <Text style={st.rotulo}>Força da regra</Text>
         <Escolha opcoes={Object.keys(FORCAS)} valor={forca} onChange={(v) => setForca(v ?? 'evitar')} />
         {vocab && (
           <>
@@ -66,7 +67,7 @@ export default function Regras() {
               <Text style={st.texto}><Text style={{ fontWeight: '700' }}>{FORCAS[r.forca]}:</Text> {r.texto}</Text>
               {!!r.contexto && <Text style={st.sub}>{rotulo(r.contexto)}</Text>}
             </View>
-            <Pressable hitSlop={10} onPress={() => apagar(r)}><Text style={st.apagar}>✕</Text></Pressable>
+            <Pressable hitSlop={10} onPress={() => apagar(r)} role="button" aria-label={`Apagar regra: ${r.texto}`}><Text style={st.apagar}>✕</Text></Pressable>
           </View>
         ))}
         {regras.length === 0 && <Text style={st.sub}>Nenhuma regra ainda.</Text>}
@@ -78,8 +79,8 @@ export default function Regras() {
 const st = StyleSheet.create({
   sub: { fontSize: 13, color: cor.textoSuave },
   rotulo: { fontSize: 14, fontWeight: '600', color: cor.texto },
-  caixa: { minHeight: 56, borderWidth: 1, borderColor: cor.borda, borderRadius: 12, padding: 12, fontSize: 15, color: cor.texto },
+  caixa: { minHeight: 56, borderWidth: 1, borderColor: cor.bordaCampo, borderRadius: 12, padding: 12, fontSize: 16, color: cor.texto },
   regra: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: cor.fundoSuave },
   texto: { fontSize: 15, color: cor.texto },
-  apagar: { fontSize: 16, color: cor.textoSuave, padding: 4 },
+  apagar: { fontSize: 18, color: cor.textoSuave, padding: 8 },
 });

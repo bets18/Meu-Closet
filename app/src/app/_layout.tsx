@@ -43,10 +43,10 @@ export default function Raiz() {
         <Stack.Screen
           name="entrar"
           options={{
-            title: 'Entrar',
+            title: 'Endereço e senha',
             headerBackVisible: false,
             gestureEnabled: false,
-            // na web: voltar só se veio do botão "Servidor" (no primeiro acesso não há para onde voltar)
+            // na web: voltar só se veio do link "Endereço e senha do app" do Início (no primeiro acesso não há para onde voltar)
             ...(Platform.OS === 'web' ? { headerLeft: () => (router.canGoBack() ? <VoltarWeb /> : null) } : {}),
           }}
         />
