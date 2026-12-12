@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cor } from '@/lib/tema';
 
@@ -13,11 +14,15 @@ const icone = (nome: string) => ({ color, focused }: { color: ColorValue; focuse
 );
 
 export default function Abas() {
+  const bordas = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: cor.destaque,
         headerTitleAlign: 'left',
+        // a barra padrão (49 pt) ficava justa com ícone + nome e cortava embaixo no iPhone: um pouco mais alta
+        tabBarStyle: { height: 60 + bordas.bottom },
+        tabBarLabelStyle: { fontSize: 11 },
       }}>
       <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: icone('home') }} />
       <Tabs.Screen name="armario" options={{ title: 'Armário', tabBarIcon: icone('shirt') }} />

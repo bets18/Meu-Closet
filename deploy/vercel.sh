@@ -8,6 +8,12 @@ SITE=/tmp/guarda-roupa-vercel   # fora do repositório: a Vercel não lê o auto
 RAIZ=$(pwd)
 rm -rf "$SITE" && mkdir -p "$SITE/api/_lib"
 (cd app && npx expo export --platform web --output-dir "$SITE/public" >/dev/null)
+# a Vercel não publica pastas chamadas node_modules: os ícones (fonte Ionicons) e imagens que o Expo põe em
+# assets/node_modules sumiam no site. Muda o nome da pasta e os endereços dentro do código.
+if [ -d "$SITE/public/assets/node_modules" ]; then
+  mv "$SITE/public/assets/node_modules" "$SITE/public/assets/pacotes"
+  grep -rl 'assets/node_modules/' "$SITE/public/_expo" | xargs -r sed -i 's#assets/node_modules/#assets/pacotes/#g'
+fi
 # ícone e nome na Tela de Início do iPhone (o export "single" do Expo não põe essas linhas)
 # viewport-fit=cover: o app sabe onde fica a barrinha de baixo do iPhone (senão as abas ficam cortadas)
 sed -i 's#shrink-to-fit=no#shrink-to-fit=no, viewport-fit=cover#' "$SITE/public/index.html"
