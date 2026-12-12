@@ -18,6 +18,9 @@ export default function VerLook() {
   const [ajustando, setAjustando] = useState(false);
   const [pedido, setPedido] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // trocar peças depois da imagem: a imagem continua a antiga até ela pedir uma nova
+  const [editandoPecas, setEditandoPecas] = useState(false);
+  const [pecasMudaram, setPecasMudaram] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alturaCabecalho = useHeaderHeight();
   const topo = Platform.OS === 'ios' ? alturaCabecalho : 0;
@@ -62,6 +65,22 @@ export default function VerLook() {
     }
   }
 
+  async function trocarPecas(ids: number[]) {
+    try {
+      setLook(await api.trocarPecasLook(Number(id), ids));
+      if (look?.imagem_status === 'pronta' || look?.imagem_status === 'erro') setPecasMudaram(true);
+    } catch (e: any) {
+      Alert.alert('Não deu para trocar', e.message);
+    }
+  }
+
+  function gerarComPecasNovas() {
+    setEditandoPecas(false);
+    api.refazerImagemLook(Number(id))
+      .then(() => { setPecasMudaram(false); carregar(); })
+      .catch((e) => Alert.alert('Não deu', e.message));
+  }
+
   function usarVersao(imagem: number) {
     api.usarVersaoLook(Number(id), imagem).then(setLook).catch((e) => Alert.alert('Não deu', e.message));
   }
@@ -99,7 +118,15 @@ export default function VerLook() {
         </View>
       )}
 
-      {look.imagem_status === 'pronta' && !ajustando && (
+      {pecasMudaram && look.imagem_status === 'pronta' && (
+        <View style={st.aviso}>
+          <Text style={st.avisoTexto}>Você trocou peças, mas a imagem ainda mostra as antigas.</Text>
+          <Botao titulo="Gerar imagem com as peças novas (US$ 0,04)" onPress={gerarComPecasNovas} />
+          <Text style={st.ajuda}>A imagem atual fica guardada nas versões.</Text>
+        </View>
+      )}
+
+      {look.imagem_status === 'pronta' && !ajustando && !pecasMudaram && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Botao titulo="Ajustar" estilo={{ flex: 1 }} onPress={() => setAjustando(true)} />
           <Botao titulo="Gerar de novo" tipo="contorno" estilo={{ flex: 1 }} onPress={refazer} />
@@ -156,8 +183,22 @@ export default function VerLook() {
       )}
       <Botao titulo="Meu manequim" tipo="texto" onPress={() => router.push('/manequim')} />
       {!!look.dica && <Text style={st.dica}>{look.dica}</Text>}
-      <Text style={st.rotulo}>Peças</Text>
-      <LookEmpilhado pecas={look.pecas} largura={85} />
+      <View style={st.cabeca}>
+        <Text style={[st.rotulo, { flex: 1 }]}>Peças</Text>
+        {look.imagem_status !== 'pendente' && (
+          <Pressable hitSlop={10} onPress={() => setEditandoPecas(!editandoPecas)} role="button"
+            aria-label={editandoPecas ? 'Terminar de trocar peças' : 'Trocar peças deste look'}
+            style={[st.caneta, editandoPecas && { backgroundColor: cor.destaque }]}>
+            <Text style={[st.canetaTexto, editandoPecas && { color: '#fff' }]}>{editandoPecas ? 'Pronto' : '✎ Trocar'}</Text>
+          </Pressable>
+        )}
+      </View>
+      {editandoPecas && <Text style={st.ajuda}>Toque numa peça para trocar, no ✕ para tirar.</Text>}
+      <LookEmpilhado pecas={look.pecas} largura={85} editando={editandoPecas} aoTrocar={trocarPecas} />
+      {/* o aviso lá em cima fica fora da tela enquanto ela troca aqui embaixo */}
+      {pecasMudaram && look.imagem_status === 'pronta' && (
+        <Botao titulo="Gerar imagem com as peças novas (US$ 0,04)" onPress={gerarComPecasNovas} />
+      )}
     </ScrollView>
   );
 }
@@ -174,6 +215,12 @@ const st = StyleSheet.create({
   ajuda: { fontSize: 13, color: cor.textoSuave },
   entrada: { minHeight: 70, borderRadius: 10, padding: 10, fontSize: 16, color: cor.texto,
     backgroundColor: cor.fundo, textAlignVertical: 'top' },
+  cabeca: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  caneta: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: cor.fundoSuave,
+    alignItems: 'center', justifyContent: 'center' },
+  canetaTexto: { fontSize: 15, color: cor.destaque, fontWeight: '600' },
+  aviso: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: '#FFF4E5' },
+  avisoTexto: { fontSize: 14, color: '#8A4B00', fontWeight: '600' },
   miniatura: { width: 84, aspectRatio: 3 / 4, borderRadius: 10, backgroundColor: cor.fundoFoto,
     borderWidth: 2, borderColor: 'transparent' },
   miniaturaAtual: { borderColor: cor.destaque },

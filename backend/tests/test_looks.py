@@ -50,8 +50,15 @@ def test_aprovar_gera_imagem_e_guarda(cliente):
     assert l["imagem"].startswith(f"looks/{look['id']}/")
     assert cliente.get(f"/fotos/{l['imagem']}").status_code == 200
     assert [x["id"] for x in cliente.get("/looks").json()] == [look["id"]]
-    # depois da imagem, as peças não mudam mais
-    assert cliente.put(f"/looks/{look['id']}/pecas", json={"pecas": [look["pecas"][0]["id"]]}).status_code == 409
+    # depois da imagem, dá para trocar peças; a imagem continua a antiga até pedir outra
+    primeira = look["pecas"][0]["id"]
+    r = cliente.put(f"/looks/{look['id']}/pecas", json={"pecas": [primeira]})
+    assert r.status_code == 200 and [p["id"] for p in r.json()["pecas"]] == [primeira]
+    assert r.json()["imagem"] == l["imagem"] and r.json()["imagem_status"] == "pronta"
+    cliente.post(f"/looks/{look['id']}/refazer-imagem")
+    esperar(lambda: cliente.get(f"/looks/{look['id']}").json()["imagem_status"] == "pronta")
+    l2 = cliente.get(f"/looks/{look['id']}").json()
+    assert len(l2["versoes"]) == 2 and l2["imagem"] != l["imagem"]
 
 
 def test_armario_vazio_avisa(cliente):
