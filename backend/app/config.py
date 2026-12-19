@@ -1,5 +1,6 @@
 """Configurações lidas do arquivo .env (ou de variáveis de ambiente)."""
 import os
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,10 +14,15 @@ MODELO_IMAGEM = os.getenv("MODELO_IMAGEM", "gemini-3.1-flash-image")
 PASTA_DADOS = Path(os.getenv("PASTA_DADOS", "./dados")).resolve()
 CORS_ORIGENS = [o for o in os.getenv("CORS_ORIGENS", "").split(",") if o]
 IA_PARALELO = int(os.getenv("IA_PARALELO", "2"))
-# Preço estimado do modelo de texto, em US$ por milhão de tokens (só para o contador de gastos;
-# o valor certo fica na página de faturamento do AI Studio). Ajuste no .env se o Google mudar o preço.
-PRECO_TEXTO_ENTRADA = float(os.getenv("PRECO_TEXTO_ENTRADA", "0.50"))
-PRECO_TEXTO_SAIDA = float(os.getenv("PRECO_TEXTO_SAIDA", "3.00"))
+# Preço do modelo de texto (Gemini Flash), em US$ por milhão de tokens, pela tabela do Google
+# (ai.google.dev/pricing, conferida em 19/12/2026): 0,75 entrada / 3,75 saída até 31/12/2026, e o dobro a partir
+# de 1º/01/2027. Só serve para o contador de gastos; o valor certo fica no AI Studio. Dá para trocar no .env.
+_TEXTO_2027 = date.today() >= date(2027, 1, 1)
+PRECO_TEXTO_ENTRADA = float(os.getenv("PRECO_TEXTO_ENTRADA", "1.50" if _TEXTO_2027 else "0.75"))
+PRECO_TEXTO_SAIDA = float(os.getenv("PRECO_TEXTO_SAIDA", "7.50" if _TEXTO_2027 else "3.75"))
+# Modelo de imagem (gemini-3.1-flash-image): US$ 0,067 por imagem gerada (1K) + as fotos enviadas a US$ 0,50/milhão.
+PRECO_IMAGEM_SAIDA = float(os.getenv("PRECO_IMAGEM_SAIDA", "0.067"))
+PRECO_IMAGEM_ENTRADA = float(os.getenv("PRECO_IMAGEM_ENTRADA", "0.50"))
 
 # Trava de créditos (US$ por mês, pelo contador de gastos): ver orcamento.py
 LIMITE_FOTOS_PECAS = float(os.getenv("LIMITE_FOTOS_PECAS", "7"))
