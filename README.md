@@ -34,7 +34,7 @@ App pessoal para organizar o armário e montar looks com IA. Usado no iPhone com
 
 **Créditos da IA (trava)**
 - Orçamento de US$ 10 por mês, que renova todo mês.
-- As fotos IA das peças pausam em US$ 7 e as imagens de look em US$ 9,50.
+- As fotos IA das peças pausam em US$ 6 e as imagens de look em US$ 8,50.
 - Fichas e sugestões de look nunca pausam. Tudo retoma sozinho no mês seguinte.
 - O Início mostra o gasto do mês e o aviso de pausa. Na peça há um botão para gerar a foto IA mesmo assim.
 - Os valores são estimativas. O valor exato fica no AI Studio.

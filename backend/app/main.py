@@ -434,7 +434,7 @@ def tentar_de_novo(peca_id: int):
 
 @app.post("/pecas/{peca_id}/foto-ia/agora", dependencies=auth)
 def foto_ia_agora(peca_id: int):
-    """Fura a pausa de US$ 7 para esta peça (as imagens ainda param em US$ 9,50)."""
+    """Fura a pausa de US$ 6 para esta peça (as imagens ainda param em US$ 8,50)."""
     with db.conectar() as c:
         buscar_peca(c, peca_id)
         c.execute("INSERT INTO fotos_ia (peca_id, forcar) VALUES (?, 1) ON CONFLICT(peca_id) DO UPDATE "

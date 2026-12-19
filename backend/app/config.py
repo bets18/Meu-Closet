@@ -25,8 +25,8 @@ PRECO_IMAGEM_SAIDA = float(os.getenv("PRECO_IMAGEM_SAIDA", "0.067"))
 PRECO_IMAGEM_ENTRADA = float(os.getenv("PRECO_IMAGEM_ENTRADA", "0.50"))
 
 # Trava de créditos (US$ por mês, pelo contador de gastos): ver orcamento.py
-LIMITE_FOTOS_PECAS = float(os.getenv("LIMITE_FOTOS_PECAS", "7"))
-LIMITE_IMAGENS_LOOK = float(os.getenv("LIMITE_IMAGENS_LOOK", "9.5"))
+LIMITE_FOTOS_PECAS = float(os.getenv("LIMITE_FOTOS_PECAS", "6"))
+LIMITE_IMAGENS_LOOK = float(os.getenv("LIMITE_IMAGENS_LOOK", "8.5"))
 
 # Sem chave, o app usa a IA de mentira (respostas fixas, sem custo).
 IA_DE_MENTIRA = not GEMINI_API_KEY

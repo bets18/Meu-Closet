@@ -2,9 +2,9 @@
 
 Prioridade quando o mês aperta (pelo contador de gastos, que é estimativa):
 - fichas das peças e sugestões de look (texto, baratos): nunca pausam;
-- foto no manequim das peças: pausa a partir de US$ 7 (as peças entram com a foto original; dá para
+- foto no manequim das peças: pausa a partir de US$ 6 (as peças entram com a foto original; dá para
   pedir uma peça "agora mesmo assim");
-- imagens de look (e o manequim): pausam a partir de US$ 9,50, inclusive as pedidas "mesmo assim".
+- imagens de look (e o manequim): pausam a partir de US$ 8,50, inclusive as pedidas "mesmo assim".
 No mês seguinte o contador zera e a fila retoma sozinha, na ordem.
 """
 from . import config
