@@ -17,7 +17,7 @@ from .fotos import COR_FUNDO_LOOK, COR_FUNDO_PECA, chroma_ok, padronizar_fundo, 
 
 VOCAB = json.loads((Path(__file__).parent / "vocabulario.json").read_text(encoding="utf-8"))
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
-CUSTO_FOTO_IA = 0.04  # US$ aproximado por imagem (teste de 10/12)
+CUSTO_FOTO_IA = config.PRECO_IMAGEM_SAIDA  # US$ por imagem gerada (tabela do Google, 19/12)
 ATRASO_MENTIRA = 1.0  # segundos; os testes deixam em 0
 
 
@@ -131,7 +131,8 @@ def _anotar_gasto(modelo: str, geracao: dict, resposta: dict) -> None:
         entrada = uso.get("promptTokenCount") or 0
         saida = (uso.get("candidatesTokenCount") or 0) + (uso.get("thoughtsTokenCount") or 0)
         if "IMAGE" in (geracao.get("responseModalities") or []):
-            tipo, custo = "imagem", CUSTO_FOTO_IA
+            tipo = "imagem"
+            custo = CUSTO_FOTO_IA + entrada * config.PRECO_IMAGEM_ENTRADA / 1_000_000
         else:
             tipo = "texto"
             custo = (entrada * config.PRECO_TEXTO_ENTRADA + saida * config.PRECO_TEXTO_SAIDA) / 1_000_000

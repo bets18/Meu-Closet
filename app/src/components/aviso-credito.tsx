@@ -6,7 +6,7 @@ import { cor } from '@/lib/tema';
 
 const data = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
 
-/** Faixa que aparece quando o crédito de IA do mês está no fim (trava de US$ 7 / US$ 9,50). */
+/** Faixa que aparece quando o crédito de IA do mês está no fim (trava de US$ 6 / US$ 8,50). */
 export function AvisoCredito({ orcamento }: { orcamento?: Orcamento | null }) {
   const [o, setO] = useState<Orcamento | null>(orcamento ?? null);
   useEffect(() => {
