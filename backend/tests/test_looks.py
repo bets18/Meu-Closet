@@ -126,7 +126,15 @@ def test_manequim_entra_na_imagem_do_look(cliente):
     cliente.post(f"/looks/{look['id']}/refazer-imagem")
     esperar(lambda: cliente.get(f"/looks/{look['id']}").json()["imagem"] != antes)
     assert "modelo-base" in ia.prompt_imagem_look([{"papel": "parte_de_cima"}], True)
-    assert "1,47 m" not in ia.prompt_imagem_look([{"papel": "parte_de_cima"}], True)
+
+
+def test_descricao_do_manequim_vem_da_configuracao(monkeypatch):
+    from app import config, ia
+    pecas = [{"papel": "parte_de_cima"}]
+    assert "use exatamente esse corpo. Mesmas" in ia.prompt_imagem_look(pecas)
+    monkeypatch.setattr(config, "MANEQUIM_DESCRICAO", "corpo de teste")
+    assert "use exatamente esse corpo (corpo de teste). Mesmas" in ia.prompt_imagem_look(pecas)
+    assert "corpo de teste" not in ia.prompt_imagem_look(pecas, True)
 
 
 def test_prompt_imagem_look_usa_o_manequim_e_as_regras_dela():

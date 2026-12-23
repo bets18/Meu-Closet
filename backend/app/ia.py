@@ -264,16 +264,8 @@ CAMPOS_ARMARIO = ("id", "papel", "tipo", "descricao_curta", "descricao_livre", "
                   "ocasioes", "climas", "pode_na_chuva", "usos", "ultimo_uso")
 
 
-# Perfil de estilo que ela deu nos testes (09/12) e as correções dela. Vale enquanto ela não escrever o dela no app.
-PERFIL_PADRAO = (
-    "Tem 21 anos, 1,47 m, corpo curvilíneo com busto médio-grande. Gosta de roupa confortável e moderna, "
-    "com cara da idade dela: descolada ou fofa; nada com cara de adulta ou de mãe. Ama decote (inclusive o "
-    "babydoll de decote V fundo), mas evita decote grande no estágio e na faculdade. Usa muita blusa preta. "
-    "Esconde os braços: blusa que mostra o braço vai com casaco ou jaqueta para levar. Mostra a barriga só "
-    "numa faixa abaixo do umbigo, nunca a barriga toda. Blusa sempre por fora, nunca por dentro. Calças "
-    "compridas e largas, caindo por cima do tênis; salto só com vestido ou saia, nunca com calça. "
-    "Na faculdade usa sempre a mesma bolsa e o mesmo tênis."
-)
+# Vale enquanto não houver um perfil escrito no app. O texto pessoal fica no .env, fora do Git.
+PERFIL_PADRAO = config.PERFIL_PADRAO or "Gosta de roupa confortável e moderna."
 
 
 def prompt_looks(armario: list[dict], pedido: str | None, ocasiao: str | None, clima: str | None,
@@ -459,12 +451,12 @@ def prompt_imagem_look(pecas: list[dict], manequim_proprio: bool = False) -> str
     """manequim_proprio: a modelo-base criada no app (Meu manequim) no lugar do manequim v2 aprovado."""
     chave = chave_do_look(pecas)
     itens = "\n".join(f"{n}. {_regras_da_peca(p)}" for n, p in enumerate(pecas, 2))
+    medidas = f" ({config.MANEQUIM_DESCRICAO})" if config.MANEQUIM_DESCRICAO else ""
     corpo = (
         "A PRIMEIRA imagem é o manequim: use exatamente esse corpo, tom de pele, cabelo e rosto (é a modelo-base dela). "
         "Mesmas proporções. Não deixe mais magro nem mais alto. O body cinza e a meia-calça dela não aparecem."
         if manequim_proprio else
-        "A PRIMEIRA imagem é o manequim: use exatamente esse corpo (petite, 1,47 m, curvilíneo, busto médio-grande, "
-        "quadril largo, coxas cheias). Mesmas proporções, sem rosto e sem cabelo. Não deixe mais magro nem mais alto.")
+        f"A PRIMEIRA imagem é o manequim: use exatamente esse corpo{medidas}. Mesmas proporções, sem rosto e sem cabelo. Não deixe mais magro nem mais alto.")
     regras = [
         corpo,
         "As outras imagens são as peças, na ordem da lista abaixo. Vista TODAS elas e mais nada. Cada peça igual à foto: "
