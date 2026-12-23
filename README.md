@@ -1,110 +1,72 @@
-# Meu Closet (guarda-roupa com IA)
+# Meu Closet
 
-App pessoal para organizar o armário e montar looks com IA. Usado no iPhone como app web na Tela de Início
-(Safari, depois Compartilhar e "Adicionar à Tela de Início"). Ele fica na nuvem e funciona com o notebook desligado.
+App pessoal que guarda as minhas roupas e monta looks com elas. Fiz porque os que já existem dão muito trabalho para cadastrar as peças, e os looks não ficam do meu gosto.
 
-- `backend/`: API em Python (FastAPI). Guarda as peças, as fotos e os looks e chama o Gemini.
-- `app/`: o app em React Native + Expo (TypeScript, Expo Router). Roda no navegador (versão publicada) e no Expo Go.
-- `deploy/`: scripts para publicar na nuvem (Vercel + Turso) e copiar os dados do notebook.
+Ele roda no iPhone, salvo na Tela de Início, e usa o Gemini para reconhecer as peças, sugerir looks e mostrar o resultado num manequim.
 
-## O que o app faz
+## Como funciona
 
-**Peças**
-- **Cadastro em lote:** várias fotos de uma vez. Cada foto vira uma peça. Dá para juntar frente e costas numa peça
-  só e escrever uma observação, que vale mais que a foto. No navegador, as fotos são reduzidas antes do envio.
-- **Ficha pela IA:** o Gemini preenche tipo, cor, comprimento e regras visuais, e mostra as dúvidas. Você confere,
-  corrige e confirma uma a uma ou todas.
-- **Foto IA:** a peça em manequim invisível, gerada com fundo chroma key e trocada depois pelo rosa do app (#EBCBD0).
-- **Armário:** filtros por categoria e cor, ordem (recentes, mais usadas, esquecidas), contador de uso, "Usei hoje",
-  alternar entre foto IA e original, girar a foto, arquivar e avisar peças parecidas.
-- Fotos HEIC do iPhone e fotos deitadas viram JPEG em pé.
+As fotos das roupas entram várias de uma vez. A IA preenche a ficha de cada peça (tipo, cor, tecido, comprimento, ocasião), avisa quando ficou em dúvida e refaz a foto num manequim invisível, com fundo rosa. Depois é só conferir e corrigir. A foto original continua guardada.
 
-**Looks**
-- **Look do dia (aba Início):** usa a previsão do tempo e o compromisso do dia.
-  - Sai sozinho só quando o app é aberto: no máximo 1 de dia (até 16h) e 1 à noite.
-  - Sem abrir o app, nada é gerado.
-  - O botão "Montar outro" pede mais opções.
-- **Pedir look** com texto livre, **montar look** escolhendo as peças e **regras** pessoais que a estilista respeita.
-- **Imagem no manequim:** só quando você toca em "Guardar e ver no manequim".
-  - Dá para pedir ajustes na imagem ("tire a bolsa").
-  - As versões antigas ficam guardadas.
-  - Opcional: um manequim próprio em "Meu manequim".
-  - Se o fundo chroma vier escuro ou fraco, o recorte se ajusta. Se não der para recortar, tenta uma segunda vez.
-- **Shop:** o que vale comprar para aumentar as combinações do armário.
+O look pode ser pedido por escrito, tipo "barzinho hoje à noite, mas está frio", ou montado escolhendo as peças. A tela inicial mostra o look do dia, que considera a previsão do tempo e o que foi usado nos últimos dias. O que não agrada vira regra para os próximos.
 
-**Créditos da IA (trava)**
-- Orçamento de US$ 10 por mês, que renova todo mês.
-- As fotos IA das peças pausam em US$ 6 e as imagens de look em US$ 8,50.
-- Fichas e sugestões de look nunca pausam. Tudo retoma sozinho no mês seguinte.
-- O Início mostra o gasto do mês e o aviso de pausa. Na peça há um botão para gerar a foto IA mesmo assim.
-- Os valores são estimativas. O valor exato fica no AI Studio.
+A imagem no manequim só é gerada quando pedida, porque é a parte mais cara. Tem também uma aba que analisa o armário e sugere o que comprar para render mais combinações.
 
-## Na nuvem (uso diário): Vercel + Turso, planos grátis
+## Quanto custa
 
-- **Vercel:** serve as telas (export web do Expo) e a API (função Python em `/api`).
-- **Turso:** banco SQLite na nuvem. As fotos ficam no próprio banco (tabela `arquivos`), porque a Vercel não guarda
-  arquivos entre um pedido e outro.
-- **Fila da IA:** não roda o tempo todo. O app pede `POST /api/fila/trabalhar` enquanto está aberto. Se fechar, as
-  fotos IA continuam na próxima abertura.
-- **Manutenção:** a Vercel chama `/api/manutencao` uma vez por dia, para a limpeza de versões antigas.
-- **Variáveis na Vercel (Production):**
-  - `APP_SENHA`, `GEMINI_API_KEY`, `MODELO_FICHA`, `MODELO_IMAGEM`, `CRON_SECRET`;
-  - `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN`, criadas pela integração do Turso.
-  - Nenhuma chave vai para o Git.
-- **Senha:** o app pede uma vez por aparelho.
-- **Fotos no navegador:** entram com um cookie só para fotos, que nunca contém a senha, e ficam guardadas no aparelho.
+A hospedagem fica nos planos gratuitos da Vercel e do Turso. O que custa é o Gemini, principalmente as imagens. O app estima o gasto do mês e pausa sozinho: as fotos das peças param em US$ 6 e as imagens de look em US$ 8,50. Fichas e sugestões em texto continuam. Os limites são configuráveis, e o valor exato é o do painel do Google.
 
-### Publicar uma versão nova
+## O que tem no código
+
+O app fica em `app/` e foi feito com React Native, Expo e TypeScript. A API fica em `backend/`, em Python com FastAPI, e é ela que fala com o Gemini. Em `deploy/` estão os scripts de publicação.
+
+No computador, os dados ficam num SQLite e as fotos numa pasta. Na nuvem, vai tudo para o Turso, inclusive as fotos, porque a Vercel não guarda arquivos entre um pedido e outro. Pelo mesmo motivo não existe um processo rodando o tempo todo: a fila da IA anda enquanto o app está aberto e continua de onde parou na próxima vez.
+
+## Rodando no seu computador
+
+Dá para testar sem chave do Gemini. Nesse caso, o backend usa uma IA de mentira, com respostas prontas e sem custo.
+
+Primeiro o backend:
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate        # no Mac ou Linux: source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env        # no Mac ou Linux: cp
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Abra o `.env` e troque a senha, que o app vai pedir no primeiro acesso. Para usar pelo navegador, coloque também `CORS_ORIGENS=http://localhost:8081`. Se quiser que a estilista conheça o seu gosto, descreva em `PERFIL_PADRAO`.
+
+Depois o app, em outro terminal:
+
+```bash
+cd app
+npm install
+npx expo start --web
+```
+
+Para abrir no iPhone pelo Expo Go, use `npx expo start` com o celular no mesmo Wi-Fi e informe o endereço do computador na tela de entrada.
+
+Os testes rodam com `pytest`, dentro de `backend/`, e não gastam crédito.
+
+## Publicando
 
 ```bash
 bash deploy/vercel.sh --prod --yes
 ```
 
-O script monta o site em `/tmp/guarda-roupa-vercel`, fora do repositório, e publica com a Vercel CLI
-(`npx vercel@latest`, conta já logada). Ele também acrescenta o ícone e o nome "Meu Closet" para a Tela de Início
-do iPhone, e o `viewport-fit=cover` (abas acima da barrinha do iPhone).
+O script gera a versão web e publica pela Vercel CLI, que precisa estar logada. No painel da Vercel, configure `APP_SENHA`, `GEMINI_API_KEY` e `CRON_SECRET`, além de `PERFIL_PADRAO` e `MANEQUIM_DESCRICAO` se for usar. O endereço e o token do banco são criados pela integração do Turso.
 
-### Copiar os dados do notebook para a nuvem
-
-Copia banco e fotos pela própria API, com a senha do `backend/.env`. Pode rodar de novo, porque linhas que já
-existem ficam como estão. Rode na pasta `backend`:
+Para levar os dados do computador para a nuvem, rode na pasta `backend`:
 
 ```bash
 .venv\Scripts\python ..\deploy\migrar_nuvem.py https://ENDERECO-DO-SITE/api
 ```
 
-## Rodar no notebook (desenvolvimento)
+Pode rodar mais de uma vez, sem duplicar nada. Os arquivos `enviar.sh` e `instalar.sh` são de uma tentativa com servidor próprio e não são mais usados.
 
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate        # Windows  (no Mac/Linux: source .venv/bin/activate)
-pip install -r requirements.txt
-copy .env.example .env        # e edite: senha e, quando quiser, a chave do Gemini
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-pytest                        # testes (usam a IA de mentira e um Turso falso)
-```
+## Quem fez
 
-- Sem `GEMINI_API_KEY`, o backend usa a **IA de mentira**: fichas, looks e imagens de teste, sem custo.
-- Sem `TURSO_*`, usa SQLite e fotos em `backend/dados/`. Essa pasta não vai para o Git.
-
-```bash
-cd app
-npm install
-npx expo start --web          # no navegador (CORS_ORIGENS=http://localhost:8081 no .env)
-npx expo start                # no iPhone com Expo Go (mesmo Wi-Fi; endereço do PC na tela de entrar)
-```
-
-Os scripts `deploy/enviar.sh` e `deploy/instalar.sh` são de uma tentativa com máquina própria (Caddy). Hoje não
-são usados.
-
-## Segurança
-
-- A senha do app e a chave do Gemini ficam só no `backend/.env` (local) e nas variáveis da Vercel.
-- O `.env` e a pasta `dados/` nunca vão para o Git.
-- Toda chamada da API exige a senha (cabeçalho `X-Senha`). As fotos aceitam também o cookie da sessão web.
-
-## Autoria
-
-Projeto de Rafaela Bessa, desenvolvido com o Claude (Anthropic) como par de programação: planejamento,
-pesquisa de ferramentas, código e testes.
+Rafaela Bessa, com o Claude, da Anthropic, como par de programação no planejamento, na pesquisa, no código e nos testes.
