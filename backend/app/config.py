@@ -11,6 +11,9 @@ APP_SENHA = os.getenv("APP_SENHA", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 MODELO_FICHA = os.getenv("MODELO_FICHA", "gemini-3.8-flash")
 MODELO_IMAGEM = os.getenv("MODELO_IMAGEM", "gemini-3.1-flash-image")
+# Textos pessoais que vão nos pedidos à IA (gosto da dona e corpo do manequim). Ficam só no .env / na Vercel.
+PERFIL_PADRAO = os.getenv("PERFIL_PADRAO", "")
+MANEQUIM_DESCRICAO = os.getenv("MANEQUIM_DESCRICAO", "")
 PASTA_DADOS = Path(os.getenv("PASTA_DADOS", "./dados")).resolve()
 CORS_ORIGENS = [o for o in os.getenv("CORS_ORIGENS", "").split(",") if o]
 IA_PARALELO = int(os.getenv("IA_PARALELO", "2"))
