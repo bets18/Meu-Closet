@@ -28,6 +28,7 @@ MIGRACOES = [
     "ALTER TABLE looks ADD COLUMN imagem_erro TEXT",
     "ALTER TABLE looks ADD COLUMN imagem_ajuste TEXT",  # pedido de ajuste esperando na fila (NULL: gerar do zero)
     "ALTER TABLE fotos_ia ADD COLUMN forcar INTEGER NOT NULL DEFAULT 0",  # "gerar agora mesmo assim" (fura a trava de US$ 7)
+    "ALTER TABLE fotos_ia ADD COLUMN lote TEXT",  # nome do pedido em lote do Gemini (batches/...) enquanto espera
 ]
 
 

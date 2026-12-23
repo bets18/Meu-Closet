@@ -12,7 +12,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, db, ia, orcamento, semelhancas
+from . import config, db, ia, lote_ia, orcamento, semelhancas
 from .fotos import caminho_absoluto, publicar
 
 log = logging.getLogger("fila")
@@ -57,6 +57,7 @@ class Fila:
             self._acordar.clear()
 
     def _distribuir(self):
+        lote_ia.andar()  # fotos IA das peças pelo pedido em lote (pergunta ao Google no máximo 1 vez por minuto)
         for tarefa in pendentes():
             with self._trava:
                 if tarefa in self._em_andamento:
@@ -170,7 +171,7 @@ class Fila:
                 c.execute("UPDATE fotos_ia SET status='erro', erro=? WHERE peca_id=?", (str(e)[:500], peca_id))
             return
         with db.conectar() as c:
-            c.execute("UPDATE fotos_ia SET status='pronta', arquivo=?, prompt=?, custo=?, erro=NULL, forcar=0 "
+            c.execute("UPDATE fotos_ia SET status='pronta', arquivo=?, prompt=?, custo=?, erro=NULL, forcar=0, lote=NULL "
                       "WHERE peca_id=?",
                       (rel, prompt, 0 if config.IA_DE_MENTIRA else ia.CUSTO_FOTO_IA, peca_id))
         log.info("foto IA pronta: peça %s", peca_id)
@@ -184,7 +185,9 @@ def pendentes() -> list[tuple[str, int]]:
         fotos = [] if trava["imagens_look_pausadas"] else [r[0] for r in c.execute(
             "SELECT f.peca_id FROM fotos_ia f JOIN pecas p ON p.id=f.peca_id "
             "WHERE f.status='pendente' AND p.status IN ('em_revisao','ativa') AND (f.forcar=1 OR ?=0) "
-            "ORDER BY f.forcar DESC, f.peca_id", (int(trava["fotos_pecas_pausadas"]),))]
+            "ORDER BY f.forcar DESC, f.peca_id",
+            # com o pedido em lote ligado, só "gerar agora mesmo assim" passa pela fila normal
+            (int(trava["fotos_pecas_pausadas"] or lote_ia.ligado()),))]
         looks = [] if trava["imagens_look_pausadas"] else [r[0] for r in c.execute(
             "SELECT id FROM looks WHERE imagem_status='pendente' AND status='guardado' ORDER BY id")]
     return [("ficha", i) for i in fichas] + [("look", i) for i in looks] + [("foto_ia", i) for i in fotos]
@@ -212,6 +215,7 @@ def trabalhar_agora(maximo: int = config.IA_PARALELO) -> dict:
     """Faz até `maximo` tarefas da fila ao mesmo tempo e espera terminarem (cabe nos 5 min da Vercel)."""
     fila = Fila.__new__(Fila)  # só os métodos de trabalho; sem thread
     fila._parar = threading.Event()
+    lote_ia.andar()
     pegas = []
     for tarefa in pendentes():
         if len(pegas) >= maximo:

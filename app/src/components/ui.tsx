@@ -78,7 +78,7 @@ export function FotoPeca({ peca, modoIA, estilo, semAviso }: { peca: Peca; modoI
         transition={150}
       />
       {modoIA && !usarIA && !semAviso && peca.status !== 'processando' && (
-        <Text style={s.semIA}>{peca.foto_ia_status === 'erro' ? 'foto IA deu erro' : 'foto IA sendo feita'}</Text>
+        <Text style={s.semIA}>{peca.foto_ia_status === 'erro' ? 'foto IA deu erro' : peca.foto_ia_no_lote ? 'foto IA chega em até 24 h' : 'foto IA na fila'}</Text>
       )}
     </View>
   );

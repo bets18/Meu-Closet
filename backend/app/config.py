@@ -24,6 +24,9 @@ PRECO_TEXTO_SAIDA = float(os.getenv("PRECO_TEXTO_SAIDA", "7.50" if _TEXTO_2027 e
 PRECO_IMAGEM_SAIDA = float(os.getenv("PRECO_IMAGEM_SAIDA", "0.067"))
 PRECO_IMAGEM_ENTRADA = float(os.getenv("PRECO_IMAGEM_ENTRADA", "0.50"))
 
+# Fotos IA das peças pelo pedido em lote do Gemini (metade do preço, pronto em até 24 h). 0 desliga.
+FOTOS_EM_LOTE = os.getenv("FOTOS_EM_LOTE", "1") == "1"
+
 # Trava de créditos (US$ por mês, pelo contador de gastos): ver orcamento.py
 LIMITE_FOTOS_PECAS = float(os.getenv("LIMITE_FOTOS_PECAS", "6"))
 LIMITE_IMAGENS_LOOK = float(os.getenv("LIMITE_IMAGENS_LOOK", "8.5"))
