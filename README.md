@@ -1,6 +1,7 @@
-<img align="right" width="110" src="app/public/icon-192.png" alt="ícone do Meu Closet: um armário aberto com um vestido rosa" />
-
-# Meu Closet
+<div align="center">
+  <img width="120" src="docs/icone.png" alt="ícone do Meu Closet: um armário aberto com um vestido rosa" />
+  <h1>Meu Closet</h1>
+</div>
 
 Um app que guarda as minhas roupas e monta looks com elas. Fiz porque os que já existem dão muito trabalho para cadastrar as peças, e os looks não ficam do meu gosto.
 
