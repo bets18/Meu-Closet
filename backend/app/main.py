@@ -178,6 +178,9 @@ def manutencao(authorization: str = Header(default=""), x_senha: str = Header(de
                                                                   f"Bearer {config.CRON_SECRET}".encode())
     if not pelo_cron:
         checar_senha(x_senha)
+    from . import lote_ia
+    lote_ia.consultar(forcar_consulta=True)  # com o app fechado, o lote de fotos IA anda pelo menos 1 vez por dia
+    lote_ia.enviar(forcar_envio=True)
     return {"apagadas": limpeza.limpar()}
 
 
@@ -208,7 +211,7 @@ def foto(caminho: str):
 SELECT_PECA = """
 SELECT p.*,
   (SELECT arquivo_original FROM fotos_peca f WHERE f.peca_id=p.id ORDER BY principal DESC, id LIMIT 1) AS foto_original,
-  fi.status AS foto_ia_status, fi.arquivo AS foto_ia,
+  fi.status AS foto_ia_status, fi.arquivo AS foto_ia, (fi.lote IS NOT NULL) AS foto_ia_no_lote,
   (SELECT COUNT(*) FROM usos u WHERE u.peca_id=p.id) AS usos,
   (SELECT MAX(data) FROM usos u WHERE u.peca_id=p.id) AS ultimo_uso,
   EXISTS(SELECT 1 FROM usos u WHERE u.peca_id=p.id AND u.data=date('now','localtime')) AS usado_hoje,
@@ -438,7 +441,7 @@ def foto_ia_agora(peca_id: int):
     with db.conectar() as c:
         buscar_peca(c, peca_id)
         c.execute("INSERT INTO fotos_ia (peca_id, forcar) VALUES (?, 1) ON CONFLICT(peca_id) DO UPDATE "
-                  "SET forcar=1, status=CASE WHEN status='pronta' THEN status ELSE 'pendente' END, erro=NULL",
+                  "SET forcar=1, status=CASE WHEN status='pronta' THEN status ELSE 'pendente' END, erro=NULL, lote=NULL",
                   (peca_id,))
     fila.avisar()
     return {"ok": True}
@@ -449,7 +452,7 @@ def refazer_foto_ia(peca_id: int):
     with db.conectar() as c:
         buscar_peca(c, peca_id)
         c.execute("INSERT INTO fotos_ia (peca_id) VALUES (?) ON CONFLICT(peca_id) DO UPDATE "
-                  "SET status='pendente', erro=NULL", (peca_id,))
+                  "SET status='pendente', erro=NULL, lote=NULL", (peca_id,))
     fila.avisar()
     return {"ok": True}
 

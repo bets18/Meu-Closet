@@ -35,7 +35,7 @@ export default function ConferirLote() {
       setErro('');
       // continua atualizando enquanto a IA ainda trabalha
       const trabalhando = l.pecas.some(
-        (p) => p.status === 'processando' || p.status === 'salvando' || p.foto_ia_status === 'pendente',
+        (p) => p.status === 'processando' || p.status === 'salvando' || (p.foto_ia_status === 'pendente' && !p.foto_ia_no_lote),
       );
       if (trabalhando) timer.current = setTimeout(carregar, 3000);
     } catch (e: any) {

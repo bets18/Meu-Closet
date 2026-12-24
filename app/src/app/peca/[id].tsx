@@ -118,12 +118,23 @@ export default function DetalhePeca() {
             <Chip texto="Refazer foto IA" onPress={() => perguntarRefazer(false)} />
           )}
         </View>
+        {/* pedido em lote: metade do preço, mas pode levar até 24 h; dá para pedir na hora pagando o preço cheio */}
+        {peca.foto_ia_status === 'pendente' && !!peca.foto_ia_no_lote && !orcamento?.fotos_pecas_pausadas && (
+          <>
+            <Text style={st.status}>A foto IA foi no pedido em lote (metade do preço) e chega em até 24 h.</Text>
+            <Botao titulo="Quero agora (preço cheio, US$ 0,07)" tipo="contorno" desativado={ocupado}
+              onPress={() => executar(async () => {
+                await api.fotoIAAgora(peca.id);
+                return api.peca(peca.id);
+              })} />
+          </>
+        )}
         {/* crédito do mês no fim: a foto IA desta peça espera o mês que vem, a não ser que ela fure a fila */}
         {peca.foto_ia_status === 'pendente' && orcamento?.fotos_pecas_pausadas && (
           orcamento.imagens_look_pausadas ? (
             <Text style={st.status}>Foto IA no mês que vem (crédito de imagens do mês acabou).</Text>
           ) : (
-            <Botao titulo="Gerar foto IA agora mesmo assim (US$ 0,04)" tipo="contorno" desativado={ocupado}
+            <Botao titulo="Gerar foto IA agora mesmo assim (US$ 0,07)" tipo="contorno" desativado={ocupado}
               onPress={() => executar(async () => {
                 await api.fotoIAAgora(peca.id);
                 return api.peca(peca.id);

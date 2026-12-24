@@ -124,8 +124,9 @@ def _chamar(modelo: str, partes: list, geracao: dict, timeout: float) -> dict:
     return resposta
 
 
-def _anotar_gasto(modelo: str, geracao: dict, resposta: dict) -> None:
-    """Guarda a estimativa de custo da chamada (para o contador de gastos). Nunca derruba o pedido."""
+def _anotar_gasto(modelo: str, geracao: dict, resposta: dict, fator: float = 1.0) -> None:
+    """Guarda a estimativa de custo da chamada (para o contador de gastos). Nunca derruba o pedido.
+    `fator` 0.5 no pedido em lote (o Google cobra metade)."""
     try:
         uso = resposta.get("usageMetadata") or {}
         entrada = uso.get("promptTokenCount") or 0
@@ -139,7 +140,7 @@ def _anotar_gasto(modelo: str, geracao: dict, resposta: dict) -> None:
         from . import db
         with db.conectar() as c:
             c.execute("INSERT INTO gastos_ia (tipo, modelo, tokens_entrada, tokens_saida, custo) VALUES (?,?,?,?,?)",
-                      (tipo, modelo, entrada, saida, custo))
+                      (tipo, modelo, entrada, saida, custo * fator))
     except Exception:  # o contador é só informativo
         pass
 
@@ -244,15 +245,28 @@ def gerar_foto_ia(foto: Path, ficha: dict, destino: Path) -> str:
         fundo.paste(img, ((900 - img.width) // 2, (1200 - img.height) // 2))
         fundo.save(destino, "JPEG", quality=88)
         return prompt
-    r = _chamar(config.MODELO_IMAGEM, [_imagem(foto), {"text": prompt}],
-                {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}, 300)
-    for p in r.get("candidates", [{}])[0].get("content", {}).get("parts", []):
+    r = _chamar(config.MODELO_IMAGEM, *pedido_foto_ia(foto, prompt), 300)
+    salvar_foto_ia(r, ficha, destino)
+    return prompt
+
+
+GERACAO_FOTO_IA = {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}
+
+
+def pedido_foto_ia(foto: Path, prompt: str) -> tuple[list, dict]:
+    """Partes e configuração do pedido da foto IA (o mesmo na hora e no pedido em lote)."""
+    return [_imagem(foto), {"text": prompt}], GERACAO_FOTO_IA
+
+
+def salvar_foto_ia(resposta: dict, ficha: dict, destino: Path) -> None:
+    """Pega a imagem da resposta do Gemini, troca o fundo chroma pelo rosa e salva em `destino`."""
+    for p in (resposta.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
         dados = p.get("inlineData") or p.get("inline_data")
         if dados:
             img = Image.open(io.BytesIO(base64.b64decode(dados["data"])))
             img.convert("RGB").save(destino.with_name(destino.stem + "_chroma.png"))
             trocar_fundo_chroma(img, chave_do_look([ficha]), COR_FUNDO_PECA, sombra="atras").save(destino, "JPEG", quality=92)
-            return prompt
+            return
     raise ErroIA("o Gemini não devolveu imagem")
 
 

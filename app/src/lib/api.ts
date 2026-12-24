@@ -43,6 +43,8 @@ export type Peca = {
   foto_original: string | null;
   foto_ia: string | null;
   foto_ia_status: 'pendente' | 'pronta' | 'erro' | null;
+  /** a foto IA foi no pedido em lote do Gemini (metade do preço, chega em até 24 h) */
+  foto_ia_no_lote?: number;
   usos: number;
   ultimo_uso: string | null;
   usado_hoje: number;

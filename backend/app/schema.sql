@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS fotos_ia (
   erro TEXT,
   criada_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- (colunas forcar e lote entram pelas MIGRACOES do db.py)
 
 CREATE TABLE IF NOT EXISTS manequim (
   id INTEGER PRIMARY KEY,
